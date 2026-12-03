@@ -470,7 +470,7 @@ export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
               ) : (
                 <div className="bg-black/65 backdrop-blur-md px-2.5 py-1 rounded-xl border border-white/15 text-white/80 text-[10px] font-bold flex items-center gap-1.5">
                   <span className={`w-1.5 h-1.5 rounded-full ${isModelOnline ? 'bg-emerald-400' : 'bg-[#fe9832] animate-pulse'}`} />
-                  <span>{isModelOnline ? 'Ready to Sign (2.6s window)' : 'AI Gesture Recognition (Offline)'}</span>
+                  <span>{isModelOnline ? 'Ready to Sign (3s window)' : 'AI Gesture Recognition (Offline)'}</span>
                 </div>
               )}
             </div>

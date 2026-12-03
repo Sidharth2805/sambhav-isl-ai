@@ -305,7 +305,8 @@ export function useSambhavModel2() {
         setSigningProgress(0);
       }
 
-            const SIGNING_WINDOW_MS = 2600;
+            const SIGNING_WINDOW_MS = 3200;
+            const TARGET_FRAMES = 48;
 
       if (hasHand) {
         noHandCountRef.current = 0;
@@ -333,7 +334,13 @@ export function useSambhavModel2() {
 
         const elapsedMs = now - signingStartTimeRef.current;
         const remainingSecs = Math.max(1, Math.ceil((SIGNING_WINDOW_MS - elapsedMs) / 1000));
-        const progress = Math.min(100, Math.round((elapsedMs / SIGNING_WINDOW_MS) * 100));
+        const progress = Math.min(
+          100,
+          Math.max(
+            Math.round((elapsedMs / SIGNING_WINDOW_MS) * 100),
+            Math.round((frameBufferRef.current.length / TARGET_FRAMES) * 100)
+          )
+        );
 
         if (lastCountdownRef.current !== remainingSecs) {
           lastCountdownRef.current = remainingSecs;
@@ -357,8 +364,11 @@ export function useSambhavModel2() {
           }));
         }
 
-        // 2-second window reached with sufficient frame count
-        if (elapsedMs >= SIGNING_WINDOW_MS && frameBufferRef.current.length >= 20) {
+        // Complete as soon as 48 frames (>=2s) are captured, or when 3.2s window completes (>=24 frames)
+        if (
+          (frameBufferRef.current.length >= TARGET_FRAMES && elapsedMs >= 2000) ||
+          (elapsedMs >= SIGNING_WINDOW_MS && frameBufferRef.current.length >= 24)
+        ) {
           const captured = [...frameBufferRef.current];
           frameBufferRef.current = [];
           triggerInference(captured);
@@ -371,7 +381,7 @@ export function useSambhavModel2() {
 
         if (
           noHandCountRef.current >= 10 &&
-          elapsedMs >= 1200 &&
+          elapsedMs >= 1400 &&
           frameBufferRef.current.length >= 24 &&
           !isAnalyzingRef.current &&
           signingStartTimeRef.current !== null
