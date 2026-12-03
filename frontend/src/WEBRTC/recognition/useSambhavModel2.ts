@@ -365,7 +365,7 @@ export function useSambhavModel2() {
       isProcessingRef.current = false;
     }
 
-    if (!isProcessingRef.current && now - lastMediaPipeSendRef.current >= 55) {
+    if (!isProcessingRef.current && now - lastMediaPipeSendRef.current >= 40) {
       lastMediaPipeSendRef.current = now;
       isProcessingRef.current = true;
       processingStartTimeRef.current = now;

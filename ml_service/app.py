@@ -259,9 +259,13 @@ def run_bilstm_inference(sequence_input: np.ndarray) -> dict:
         norm_seq = normalize_sequence(cand)
         batch_input = norm_seq.reshape(1, SEQUENCE_LENGTH, NUM_FEATURES)
         cand_preds = _predict_compiled(batch_input).numpy()[0]
-        top_prob = float(np.max(cand_preds))
-        if top_prob > best_score:
-            best_score = top_prob
+        # Score by confidence * margin factor so ambiguous stretched guesses do not beat clean zero-padded dynamic signs
+        top2_vals = np.partition(cand_preds, -2)[-2:]
+        c_top1 = float(top2_vals[1])
+        c_margin = float(top2_vals[1] - top2_vals[0])
+        cand_score = c_top1 * (0.5 + 0.5 * c_margin)
+        if cand_score > best_score:
+            best_score = cand_score
             best_preds = cand_preds
 
     preds = best_preds

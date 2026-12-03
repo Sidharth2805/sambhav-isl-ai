@@ -608,7 +608,7 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
 
         processedFramesCountRef.current++;
 
-        if (!isPaused && handsInstanceRef.current && isVidReady && !isProcessingFrame && now - lastSendTimeRef.current >= 55) {
+        if (!isPaused && handsInstanceRef.current && isVidReady && !isProcessingFrame && now - lastSendTimeRef.current >= 40) {
           lastSendTimeRef.current = now;
           isProcessingFrame = true;
           try {
