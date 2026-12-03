@@ -42,7 +42,7 @@ export class SambhavModel2InferenceEngine {
     for (const ep of uniqueCandidates) {
       const isLocalEp = ep.includes('127.0.0.1') || ep.includes('localhost');
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), isLocalEp ? 1200 : 8000);
+      const timeoutId = setTimeout(() => controller.abort(), isLocalEp ? 1500 : 25000);
 
       try {
         const response = await fetch(`${ep}/predict-landmarks`, {

@@ -55,6 +55,7 @@ export class WebRTCPeerConnectionManager {
   private dataChannel: RTCDataChannel | null = null;
   private pendingCandidates: RTCIceCandidateInit[] = [];
   private makingOffer: boolean = false;
+  private peerPresent: boolean = false;
   private remoteStream: MediaStream = new MediaStream();
 
   constructor(
@@ -152,10 +153,10 @@ export class WebRTCPeerConnectionManager {
       }
     };
 
-    // Negotiation needed handler
+    // Negotiation needed handler: only negotiate once a remote peer is in the room
     this.pc.onnegotiationneeded = async () => {
-      console.log('[WEBRTC] onnegotiationneeded triggered');
-      if (this.signaling.isOpen && this.pc?.signalingState === 'stable') {
+      console.log('[WEBRTC] onnegotiationneeded triggered, peerPresent=', this.peerPresent);
+      if (this.peerPresent && this.signaling.isOpen && this.pc?.signalingState === 'stable' && !this.makingOffer) {
         await this.makeOffer();
       }
     };
@@ -238,10 +239,26 @@ export class WebRTCPeerConnectionManager {
     }
   }
 
-  public async makeOffer() {
-    if (!this.pc) return;
+  public setPeerPresent(present: boolean) {
+    this.peerPresent = present;
+  }
+
+  public clearRemoteStream() {
+    this.remoteStream.getTracks().forEach((t) => {
+      this.remoteStream.removeTrack(t);
+    });
+  }
+
+  public async makeOffer(options?: { iceRestart?: boolean }) {
+    if (!this.pc || this.makingOffer) return;
     try {
       this.makingOffer = true;
+
+      // Recover from any stale non-stable state before creating a fresh offer
+      if (this.pc.signalingState !== 'stable') {
+        console.warn('[WEBRTC] Rolling back stale signalingState before makeOffer:', this.pc.signalingState);
+        await this.pc.setLocalDescription({ type: 'rollback' } as any).catch(console.warn);
+      }
 
       // Create DataChannel if host and not already open
       if (!this.dataChannel || this.dataChannel.readyState === 'closed') {
@@ -253,6 +270,7 @@ export class WebRTCPeerConnectionManager {
       const offer = await this.pc.createOffer({
         offerToReceiveAudio: true,
         offerToReceiveVideo: true,
+        iceRestart: options?.iceRestart,
       });
 
       if (this.pc.signalingState !== 'stable') return;
@@ -262,7 +280,7 @@ export class WebRTCPeerConnectionManager {
         type: 'offer',
         sdp: offer,
       });
-      console.log('[WEBRTC] Sent SDP offer');
+      console.log('[WEBRTC] Sent SDP offer', options?.iceRestart ? '(ICE restart)' : '');
     } catch (err) {
       console.error('[WEBRTC] Error making offer:', err);
     } finally {

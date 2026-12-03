@@ -34,6 +34,9 @@ export class WebRTCSignalingClient {
   private roomId: string;
   private role: SignalingRole;
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
+  private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts: number = 0;
+  private intentionallyClosed: boolean = false;
   private messageHandlers: Set<SignalingMessageHandler> = new Set();
 
   constructor(roomId: string, role: SignalingRole) {
@@ -49,6 +52,7 @@ export class WebRTCSignalingClient {
       this.ws = new WebSocket(url);
 
       this.ws.onopen = () => {
+        this.reconnectAttempts = 0;
         console.log(`[WEBRTC Signaling] WebSocket connected. Joining room ${this.roomId} as ${this.role}`);
         this.send({
           type: 'join',
@@ -57,6 +61,7 @@ export class WebRTCSignalingClient {
         });
 
         // Start 20s heartbeat to avoid cloud proxy timeouts
+        if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
         this.heartbeatInterval = setInterval(() => {
           if (this.ws?.readyState === WebSocket.OPEN) {
             this.send({ type: 'ping' });
@@ -86,6 +91,16 @@ export class WebRTCSignalingClient {
         if (this.heartbeatInterval) {
           clearInterval(this.heartbeatInterval);
           this.heartbeatInterval = null;
+        }
+        if (!this.intentionallyClosed && this.reconnectAttempts < 5) {
+          const delayMs = Math.min(8000, 1000 * Math.pow(2, this.reconnectAttempts));
+          this.reconnectAttempts += 1;
+          console.log(`[WEBRTC Signaling] Reconnecting in ${delayMs}ms (attempt ${this.reconnectAttempts}/5)`);
+          this.reconnectTimeout = setTimeout(() => {
+            if (!this.intentionallyClosed) {
+              this.connect();
+            }
+          }, delayMs);
         }
       };
     });
@@ -130,6 +145,11 @@ export class WebRTCSignalingClient {
   }
 
   public close() {
+    this.intentionallyClosed = true;
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = null;
+    }
     if (this.heartbeatInterval) {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;

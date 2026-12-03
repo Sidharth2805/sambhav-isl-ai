@@ -75,6 +75,7 @@ interface DeafUserWorkspaceProps {
   recoveryState?: 'CONNECTED' | 'RECONNECTING' | 'RECOVERING' | 'READY';
   onSendMessage?: (text: string) => void;
   avatarTriggerText?: string;
+  avatarTriggerSeq?: number;
 }
 
 export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
@@ -126,6 +127,7 @@ export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
   recoveryState: _recoveryState = 'READY',
   onSendMessage,
   avatarTriggerText = '',
+  avatarTriggerSeq = 0,
 }) => {
   const videoParentRef = useRef<HTMLDivElement | null>(null);
   const [copied, setCopied] = useState(false);
@@ -249,7 +251,7 @@ export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
     if (avatarTriggerText && avatarTriggerText.trim()) {
       avatarCanvasRef.current?.signText(avatarTriggerText.trim());
     }
-  }, [avatarTriggerText]);
+  }, [avatarTriggerText, avatarTriggerSeq]);
 
   const handleSpeakMessageAloud = (text: string) => {
     if (!text || !text.trim()) return;
@@ -468,7 +470,7 @@ export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
               ) : (
                 <div className="bg-black/65 backdrop-blur-md px-2.5 py-1 rounded-xl border border-white/15 text-white/80 text-[10px] font-bold flex items-center gap-1.5">
                   <span className={`w-1.5 h-1.5 rounded-full ${isModelOnline ? 'bg-emerald-400' : 'bg-[#fe9832] animate-pulse'}`} />
-                  <span>{isModelOnline ? 'Ready to Sign (2s window)' : 'AI Gesture Recognition (Offline)'}</span>
+                  <span>{isModelOnline ? 'Ready to Sign (2.6s window)' : 'AI Gesture Recognition (Offline)'}</span>
                 </div>
               )}
             </div>

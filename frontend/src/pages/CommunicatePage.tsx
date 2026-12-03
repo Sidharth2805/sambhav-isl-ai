@@ -28,11 +28,7 @@ export const CommunicatePage: React.FC = () => {
     (user as any)?.disabilityType === 'MUTE' ||
     user?.accountType === 'ACCESSIBILITY_USER';
 
-  const [userRole, setUserRole] = useState<'normal' | 'deaf'>(() => {
-    const roleParam = searchParams.get('role');
-    if (roleParam === 'deaf' || roleParam === 'normal') return roleParam;
-    return isDeafUser ? 'deaf' : 'normal';
-  });
+  const userRole: 'normal' | 'deaf' = isDeafUser ? 'deaf' : 'normal';
 
   // Unified Welcome Flow: 'manual' -> 'crossfading' -> 'session' -> 'settling' -> 'done'
   const isGuideDefault = isCommunicateGuideEnabled();
@@ -262,8 +258,6 @@ export const CommunicatePage: React.FC = () => {
         const newSession = await createSession('ONLINE', accessToken);
         if (newSession && newSession.roomCode) {
           targetId = newSession.roomCode.toUpperCase();
-        } else if (newSession && newSession.id) {
-          targetId = newSession.id.toUpperCase();
         }
       } catch (backendErr) {
         console.warn('Backend session registration note (proceeding with local WebRTC room):', backendErr);
@@ -304,11 +298,15 @@ export const CommunicatePage: React.FC = () => {
       setError(null);
       stopLocalPreview();
 
+      // Always use the secret room code first for WebRTC; run backend session validation with short timeout
       let targetId = cleanCode;
       try {
-        const session = await joinSession(cleanCode, accessToken);
-        if (session) {
-          targetId = (session.roomCode || session.id).toUpperCase();
+        const session = await Promise.race([
+          joinSession(cleanCode, accessToken),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
+        ]);
+        if (session && session.roomCode) {
+          targetId = session.roomCode.toUpperCase();
         }
       } catch (lookupErr: any) {
         console.warn('Backend room lookup note:', lookupErr);
@@ -813,47 +811,33 @@ export const CommunicatePage: React.FC = () => {
                         </span>
                       </div>
 
-                      {/* Role Selection for Host */}
+                      {/* Account Mode Badge (Read-only, derived from user profile) */}
                       <div className="flex flex-col gap-1.5 mt-4">
-                        <label className="text-[11px] font-black text-gray-900 dark:text-gray-200 uppercase tracking-wider flex items-center gap-1">
+                        <span className="text-[11px] font-black text-gray-900 dark:text-gray-200 uppercase tracking-wider flex items-center gap-1">
                           <span className="material-symbols-outlined text-[15px] text-indigo-600 dark:text-[#fe9832]">badge</span>
-                          <span>{t('communicate.roleLabel', 'Your Role:')}</span>
-                        </label>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setUserRole('normal')}
-                            className={`p-2.5 rounded-xl text-left border text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                              userRole === 'normal'
-                                ? 'bg-sky-500/20 border-sky-500 text-sky-950 dark:text-sky-200 ring-2 ring-sky-500/40'
-                                : 'bg-white/40 dark:bg-black/30 border-white/40 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:bg-white/60'
-                            }`}
-                          >
-                            <span className="material-symbols-outlined text-[20px] text-sky-600 dark:text-sky-400">hearing</span>
-                            <div>
-                              <div className="font-black text-[11px] leading-tight">Normal User</div>
-                              <div className="text-[9px] font-medium opacity-80">Text & Voice</div>
+                          <span>{t('communicate.roleLabel', 'Your Account Mode:')}</span>
+                        </span>
+                        <div className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                          isDeafUser
+                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-200'
+                            : 'bg-sky-500/20 border-sky-500 text-sky-950 dark:text-sky-200'
+                        }`}>
+                          <span className={`material-symbols-outlined text-[20px] ${
+                            isDeafUser ? 'text-emerald-600 dark:text-emerald-400' : 'text-sky-600 dark:text-sky-400'
+                          }`}>
+                            {isDeafUser ? 'sign_language' : 'hearing'}
+                          </span>
+                          <div>
+                            <div className="font-black text-[11px] leading-tight">
+                              {isDeafUser ? 'Accessible User (Deaf / Mute)' : 'Normal User'}
                             </div>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setUserRole('deaf')}
-                            className={`p-2.5 rounded-xl text-left border text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                              userRole === 'deaf'
-                                ? 'bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-200 ring-2 ring-emerald-500/40'
-                                : 'bg-white/40 dark:bg-black/30 border-white/40 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:bg-white/60'
-                            }`}
-                          >
-                            <span className="material-symbols-outlined text-[20px] text-emerald-600 dark:text-emerald-400">sign_language</span>
-                            <div>
-                              <div className="font-black text-[11px] leading-tight">Deaf / Mute</div>
-                              <div className="text-[9px] font-medium opacity-80">Sign AI Cam</div>
+                            <div className="text-[9px] font-medium opacity-80">
+                              {isDeafUser ? 'Sign AI Cam & 3D ISL Avatar' : 'Text & Voice'}
                             </div>
-                          </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
+</div>
 
                     <button
                       type="button"
@@ -888,7 +872,7 @@ export const CommunicatePage: React.FC = () => {
                         </h2>
                       </div>
                       <p className="text-xs text-gray-700 dark:text-[#c1c6d7] mb-3.5 leading-relaxed font-medium">
-                        Enter the room code shared by your call host and select your role.
+                        Enter the secret room code shared by your call host to join via WebRTC.
                       </p>
 
                       <input
@@ -900,47 +884,33 @@ export const CommunicatePage: React.FC = () => {
                         className="w-full px-4 py-3 bg-white/60 dark:bg-black/60 backdrop-blur-sm border border-white/60 dark:border-white/20 rounded-xl font-mono text-center font-bold text-lg tracking-widest text-gray-900 dark:text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 uppercase shadow-inner"
                       />
 
-                      {/* Role Selection for Join */}
-                      <div className="flex flex-col gap-1.5 mt-3.5">
-                        <label className="text-[11px] font-black text-gray-900 dark:text-gray-200 uppercase tracking-wider flex items-center gap-1">
+                      {/* Account Mode Badge (Read-only, derived from user profile) */}
+                      <div className="flex flex-col gap-1.5 mt-4">
+                        <span className="text-[11px] font-black text-gray-900 dark:text-gray-200 uppercase tracking-wider flex items-center gap-1">
                           <span className="material-symbols-outlined text-[15px] text-indigo-600 dark:text-[#fe9832]">badge</span>
-                          <span>{t('communicate.roleLabel', 'Your Role:')}</span>
-                        </label>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setUserRole('normal')}
-                            className={`p-2.5 rounded-xl text-left border text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                              userRole === 'normal'
-                                ? 'bg-sky-500/20 border-sky-500 text-sky-950 dark:text-sky-200 ring-2 ring-sky-500/40'
-                                : 'bg-white/40 dark:bg-black/30 border-white/40 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:bg-white/60'
-                            }`}
-                          >
-                            <span className="material-symbols-outlined text-[20px] text-sky-600 dark:text-sky-400">hearing</span>
-                            <div>
-                              <div className="font-black text-[11px] leading-tight">Normal User</div>
-                              <div className="text-[9px] font-medium opacity-80">Text & Voice</div>
+                          <span>{t('communicate.roleLabel', 'Your Account Mode:')}</span>
+                        </span>
+                        <div className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                          isDeafUser
+                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-200'
+                            : 'bg-sky-500/20 border-sky-500 text-sky-950 dark:text-sky-200'
+                        }`}>
+                          <span className={`material-symbols-outlined text-[20px] ${
+                            isDeafUser ? 'text-emerald-600 dark:text-emerald-400' : 'text-sky-600 dark:text-sky-400'
+                          }`}>
+                            {isDeafUser ? 'sign_language' : 'hearing'}
+                          </span>
+                          <div>
+                            <div className="font-black text-[11px] leading-tight">
+                              {isDeafUser ? 'Accessible User (Deaf / Mute)' : 'Normal User'}
                             </div>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setUserRole('deaf')}
-                            className={`p-2.5 rounded-xl text-left border text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                              userRole === 'deaf'
-                                ? 'bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-200 ring-2 ring-emerald-500/40'
-                                : 'bg-white/40 dark:bg-black/30 border-white/40 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:bg-white/60'
-                            }`}
-                          >
-                            <span className="material-symbols-outlined text-[20px] text-emerald-600 dark:text-emerald-400">sign_language</span>
-                            <div>
-                              <div className="font-black text-[11px] leading-tight">Deaf / Mute</div>
-                              <div className="text-[9px] font-medium opacity-80">Sign AI Cam</div>
+                            <div className="text-[9px] font-medium opacity-80">
+                              {isDeafUser ? 'Sign AI Cam & 3D ISL Avatar' : 'Text & Voice'}
                             </div>
-                          </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
+</div>
 
                     <button
                       type="submit"

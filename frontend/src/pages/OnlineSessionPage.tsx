@@ -3,7 +3,6 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getSession, endSession, startSession } from '../utils/communicationApi';
-import type { CommunicationSessionDto } from '../utils/communicationApi';
 import type { TranscriptEvent } from '../types/transcript';
 import { HearingUserWorkspace, LkConnectionState } from '../components/communication/HearingUserWorkspace';
 import { DeafUserWorkspace } from '../components/communication/DeafUserWorkspace';
@@ -29,7 +28,6 @@ export const OnlineSessionPage: React.FC = () => {
   const initialRoomCode = (
     (incomingSettings.roomCode || sessionId || 'SAMBHAV').trim().toUpperCase()
   );
-  const [session, setSession] = useState<CommunicationSessionDto | null>(null);
   const [roomCode, setRoomCode] = useState<string>(initialRoomCode);
   const roomCodeRef = useRef<string>(initialRoomCode);
   roomCodeRef.current = roomCode;
@@ -40,16 +38,16 @@ export const OnlineSessionPage: React.FC = () => {
     (user as any)?.disabilityType === 'MUTE' ||
     user?.accountType === 'ACCESSIBILITY_USER';
 
-  const userRole = (searchParams.get('role') as 'normal' | 'deaf') || incomingSettings.userRole || (isDeafDefault ? 'deaf' : 'normal');
+  const userRole: 'normal' | 'deaf' = isDeafDefault ? 'deaf' : 'normal';
   const userRoleRef = useRef<string>(userRole);
   userRoleRef.current = userRole;
 
   const isHostParam = searchParams.get('host') === 'true';
-  const isCreator = Boolean(
-    incomingSettings.isHost !== undefined
-      ? incomingSettings.isHost
-      : isHostParam || (session ? (session as any).creatorUserId === user?.id || (session as any).initiatorId === user?.id : false)
+  // Lock initial creator & room identity so async getSession() resolution does not tear down active WebRTC
+  const lockedIsCreatorRef = useRef<boolean>(
+    Boolean(incomingSettings.isHost !== undefined ? incomingSettings.isHost : isHostParam)
   );
+  const isCreator = lockedIsCreatorRef.current;
 
   const isDeafWorkspace = userRole === 'deaf';
 
@@ -66,6 +64,7 @@ export const OnlineSessionPage: React.FC = () => {
   const [finalTranscripts, setFinalTranscripts] = useState<TranscriptEvent[]>([]);
   const [interimTranscripts, setInterimTranscripts] = useState<Record<string, string>>({});
   const [avatarTriggerText, setAvatarTriggerText] = useState<string>('');
+  const [avatarTriggerSeq, setAvatarTriggerSeq] = useState<number>(0);
   const captionsEndRef = useRef<HTMLDivElement | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const processedEventIdsRef = useRef<Set<string>>(new Set());
@@ -76,7 +75,6 @@ export const OnlineSessionPage: React.FC = () => {
     getSession(sessionId, accessToken)
       .then((data) => {
         if (data) {
-          setSession(data);
           if (data.roomCode) {
             const upperCode = data.roomCode.toUpperCase();
             setRoomCode(upperCode);
@@ -135,7 +133,10 @@ export const OnlineSessionPage: React.FC = () => {
 
     if (payload.type === 'avatar-sign' || payload.kind === 'speech' || payload.kind === 'text') {
       const text = payload.text || '';
-      if (text) setAvatarTriggerText(text);
+      if (text) {
+        setAvatarTriggerText(text);
+        setAvatarTriggerSeq((s) => s + 1);
+      }
       if (payload.event) {
         addTranscriptEventRef.current(payload.event);
       } else if (text) {
@@ -201,7 +202,7 @@ export const OnlineSessionPage: React.FC = () => {
     sendAppData,
     disconnect,
   } = useWebRTC({
-    roomId: roomCode,
+    roomId: initialRoomCode,
     role: userRole,
     isCreator,
     initialVideo: incomingSettings.initialVideo !== undefined ? incomingSettings.initialVideo : true,
@@ -407,6 +408,7 @@ export const OnlineSessionPage: React.FC = () => {
     recoveryState: 'READY' as const,
     onSendMessage: handleSendTextMessage,
     avatarTriggerText: avatarTriggerText,
+    avatarTriggerSeq: avatarTriggerSeq,
     onSignRecognized: (signText: string) => {
       if (!signText || !signText.trim()) return;
       const cleanSign = signText.trim();

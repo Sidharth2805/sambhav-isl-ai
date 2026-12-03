@@ -168,7 +168,7 @@ def extract_landmarks_from_cv2_frame(frame: np.ndarray):
     return landmarks.flatten(), has_hand
 
 # Pre-compiled inference graph
-@tf.function(input_signature=[tf.TensorSpec(shape=[1, SEQUENCE_LENGTH, NUM_FEATURES], dtype=tf.float32)])
+@tf.function(input_signature=[tf.TensorSpec(shape=[None, SEQUENCE_LENGTH, NUM_FEATURES], dtype=tf.float32)])
 def _predict_compiled(batch_tensor: tf.Tensor) -> tf.Tensor:
     return model(batch_tensor, training=False)
 
@@ -253,12 +253,34 @@ def run_bilstm_inference(sequence_input: np.ndarray) -> dict:
             padded[:curr_len] = seq_arr
             candidates.append(padded)
 
+    # Reject completely frozen resting hands in the lower frame (wrist y > 0.75 with near-zero motion)
+    if len(active_frames) >= 2:
+        temporal_motion = float(np.mean(np.abs(np.diff(active_frames, axis=0))))
+        wy_vals = active_frames[:, 1]
+        nz_wy = wy_vals[wy_vals != 0]
+        mean_wrist_y = float(np.mean(nz_wy)) if len(nz_wy) > 0 else 0.5
+        if temporal_motion < 0.0005 and mean_wrist_y > 0.75:
+            return {
+                'gesture': 'NO_ACTIVE_SIGN',
+                'label': 'NO_ACTIVE_SIGN',
+                'raw_label': 'NO_ACTIVE_SIGN',
+                'confidence': 0.0,
+                'top2_confidence': 0.0,
+                'top2_label': '',
+                'margin': 0.0,
+                'margin_ratio': 0.0,
+                'is_reliable': False,
+                'phrase': '',
+                'top_3': []
+            }
+
+    # Batch all candidates into a single compiled TF call (~2x Dual-Pass throughput)
+    norm_batch = np.stack([normalize_sequence(cand) for cand in candidates], axis=0).astype(np.float32)
+    batch_preds = _predict_compiled(norm_batch).numpy()
+
     best_preds = None
     best_score = -1.0
-    for cand in candidates:
-        norm_seq = normalize_sequence(cand)
-        batch_input = norm_seq.reshape(1, SEQUENCE_LENGTH, NUM_FEATURES)
-        cand_preds = _predict_compiled(batch_input).numpy()[0]
+    for cand_preds in batch_preds:
         # Score by confidence * margin factor so ambiguous stretched guesses do not beat clean zero-padded dynamic signs
         top2_vals = np.partition(cand_preds, -2)[-2:]
         c_top1 = float(top2_vals[1])

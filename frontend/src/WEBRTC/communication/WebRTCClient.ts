@@ -66,7 +66,12 @@ export class WebRTCClient {
           this.events.onConnectionStateChange(CallConnectionState.Connected);
         } else if (state === 'connecting') {
           this.events.onConnectionStateChange(CallConnectionState.Connecting);
-        } else if (state === 'disconnected' || state === 'failed') {
+        } else if (state === 'disconnected') {
+          this.events.onConnectionStateChange(CallConnectionState.Reconnecting);
+          if (this.isCreator && this.peerConnection) {
+            this.peerConnection.makeOffer({ iceRestart: true }).catch(() => {});
+          }
+        } else if (state === 'failed' || state === 'closed') {
           this.events.onConnectionStateChange(CallConnectionState.Disconnected);
         }
       },
@@ -81,13 +86,17 @@ export class WebRTCClient {
     this.signaling.onMessage(async (msg) => {
       if (msg.type === 'peer-joined') {
         console.log('[WEBRTC] Peer joined room. Initiator:', msg.initiator);
+        this.peerConnection?.setPeerPresent(true);
         if (msg.initiator && this.peerConnection) {
           await this.peerConnection.makeOffer();
         }
       } else if (msg.type === 'peer-left') {
         console.log('[WEBRTC] Remote peer left room');
+        this.peerConnection?.setPeerPresent(false);
+        this.peerConnection?.clearRemoteStream();
         this.events.onRemoteLeave();
       } else if (msg.type === 'signal' && msg.data) {
+        this.peerConnection?.setPeerPresent(true);
         if (msg.data.type === 'offer' && msg.data.sdp && this.peerConnection) {
           await this.peerConnection.handleSignalOffer(msg.data.sdp);
         } else if (msg.data.type === 'answer' && msg.data.sdp && this.peerConnection) {

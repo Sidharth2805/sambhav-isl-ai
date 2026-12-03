@@ -69,6 +69,7 @@ export const ISLAvatarCanvas = forwardRef<ISLAvatarCanvasRef, ISLAvatarCanvasPro
   const pauseTimeMsRef = useRef<number>(pauseTimeMs);
   const isPausedRef = useRef<boolean>(false);
   const pauseEndTimeRef = useRef<number>(0);
+  const pendingSignTextRef = useRef<string | null>(null);
 
   useEffect(() => {
     speedMultiplierRef.current = speed;
@@ -269,6 +270,12 @@ export const ISLAvatarCanvas = forwardRef<ISLAvatarCanvasRef, ISLAvatarCanvasPro
         defaultPose(state);
         setIsLoading(false);
 
+        if (pendingSignTextRef.current) {
+          const queued = pendingSignTextRef.current;
+          pendingSignTextRef.current = null;
+          queueTextAnimations(queued);
+        }
+
         // Start continuous rendering loop
         if (!state.currentAnimationReq) {
           state.animate();
@@ -298,7 +305,11 @@ export const ISLAvatarCanvas = forwardRef<ISLAvatarCanvasRef, ISLAvatarCanvasPro
 
     return () => {
       resizeObserver.disconnect();
-      if (state.currentAnimationReq) cancelAnimationFrame(state.currentAnimationReq);
+      if (state.currentAnimationReq) {
+        cancelAnimationFrame(state.currentAnimationReq);
+        state.currentAnimationReq = undefined;
+      }
+      state.avatar = undefined;
       if (state.renderer && state.renderer.domElement) {
         state.renderer.dispose();
       }
@@ -308,7 +319,10 @@ export const ISLAvatarCanvas = forwardRef<ISLAvatarCanvasRef, ISLAvatarCanvasPro
   // Queue text animations helper
   const queueTextAnimations = (textValue: string) => {
     const state = avatarStateRef.current;
-    if (!state.avatar) return;
+    if (!state.avatar) {
+      pendingSignTextRef.current = textValue;
+      return;
+    }
 
     const pattern = getSentencePattern(textValue);
     const str = textValue.toUpperCase();

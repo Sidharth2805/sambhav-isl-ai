@@ -152,6 +152,38 @@ export function useSambhavModel2() {
       return;
     }
 
+    // Reject completely motionless resting hands in the lower frame before hitting ML API
+    let motionSum = 0;
+    let motionCount = 0;
+    let wristYSum = 0;
+    let wristYCount = 0;
+    for (let i = 0; i < capturedFrames.length; i++) {
+      const f = capturedFrames[i];
+      const wy = f[1] || f[64] || 0;
+      if (wy > 0) {
+        wristYSum += wy;
+        wristYCount++;
+      }
+      if (i > 0) {
+        const prev = capturedFrames[i - 1];
+        const d =
+          Math.abs(f[0] - prev[0]) + Math.abs(f[1] - prev[1]) +
+          Math.abs(f[24] - prev[24]) + Math.abs(f[25] - prev[25]) +
+          Math.abs(f[36] - prev[36]) + Math.abs(f[37] - prev[37]);
+        motionSum += d / 6;
+        motionCount++;
+      }
+    }
+    const meanStepMotion = motionCount > 0 ? motionSum / motionCount : 0;
+    const avgWristY = wristYCount > 0 ? wristYSum / wristYCount : 0.5;
+    if (meanStepMotion < 0.0010 && avgWristY > 0.68) {
+      setGestureState('IDLE');
+      setSigningCountdown(null);
+      setSigningProgress(0);
+      cooldownUntilRef.current = Date.now() + 400;
+      return;
+    }
+
     isAnalyzingRef.current = true;
     analyzingStartTimeRef.current = Date.now();
     setGestureState('INFERENCE');
@@ -161,7 +193,7 @@ export function useSambhavModel2() {
 
     setTelemetry((prev) => ({ ...prev, requestStatus: 'SENT' }));
     const startReq = performance.now();
-    const sequenceToPredict = capturedFrames.length >= 15 && capturedFrames.length <= 60 ? capturedFrames : resampleSequenceTo60(capturedFrames);
+    const sequenceToPredict = capturedFrames.length >= 24 && capturedFrames.length <= 60 ? capturedFrames : resampleSequenceTo60(capturedFrames);
 
         (async () => {
       try {
@@ -249,7 +281,7 @@ export function useSambhavModel2() {
             const { vector, hasHand: rawHasHand } = extract126Landmarks(results);
       // Ignore resting hands positioned at the very bottom edge of the frame (wrist y > 0.94)
       const primaryWristY = vector[1] || vector[64] || 0;
-      const hasHand = rawHasHand && primaryWristY <= 0.94;
+      const hasHand = rawHasHand && primaryWristY <= 0.88;
 
       const now = Date.now();
 
@@ -273,7 +305,7 @@ export function useSambhavModel2() {
         setSigningProgress(0);
       }
 
-            const SIGNING_WINDOW_MS = 2000;
+            const SIGNING_WINDOW_MS = 2600;
 
       if (hasHand) {
         noHandCountRef.current = 0;
@@ -289,7 +321,7 @@ export function useSambhavModel2() {
           return;
         }
         if (signingStartTimeRef.current === null) {
-          if (now - handEntryTimeRef.current < 350) {
+          if (now - handEntryTimeRef.current < 200) {
             return;
           }
           signingStartTimeRef.current = now;
@@ -338,16 +370,16 @@ export function useSambhavModel2() {
         const elapsedMs = signingStartTimeRef.current !== null ? now - signingStartTimeRef.current : 0;
 
         if (
-          noHandCountRef.current >= 5 &&
-          elapsedMs >= 800 &&
-          frameBufferRef.current.length >= 16 &&
+          noHandCountRef.current >= 10 &&
+          elapsedMs >= 1200 &&
+          frameBufferRef.current.length >= 24 &&
           !isAnalyzingRef.current &&
           signingStartTimeRef.current !== null
         ) {
           const captured = [...frameBufferRef.current];
           frameBufferRef.current = [];
           triggerInference(captured);
-        } else if (noHandCountRef.current > 8 && !isAnalyzingRef.current) {
+        } else if (noHandCountRef.current > 12 && !isAnalyzingRef.current) {
           handEntryTimeRef.current = null;
           signingStartTimeRef.current = null;
           lastCommittedLabelRef.current = '';
