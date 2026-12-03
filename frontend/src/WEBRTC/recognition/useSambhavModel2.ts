@@ -180,24 +180,34 @@ export function useSambhavModel2() {
         }));
 
         if (prediction.isReliable && prediction.label !== 'NO_ACTIVE_SIGN') {
+          const nowCommit = Date.now();
+          const isDuplicateHold =
+            lastCommittedLabelRef.current === prediction.label &&
+            nowCommit - lastCommitTimeRef.current < 5000;
+
           const displaySign = prediction.phrase || prediction.label;
           setCurrentGesture(displaySign);
           setConfidence(prediction.confidence);
           setTranslatedText(displaySign);
 
-          lastCommittedLabelRef.current = prediction.label;
-          lastCommitTimeRef.current = Date.now();
+          if (!isDuplicateHold) {
+            lastCommittedLabelRef.current = prediction.label;
+            lastCommitTimeRef.current = nowCommit;
 
-          const committed: SambhavCommittedEvent = {
-            text: displaySign,
-            confidence: prediction.confidence,
-            sequenceId: Date.now(),
-            timestamp: Date.now(),
-            eventId: `sambhav-seq-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-          };
-          setCommittedSign(committed);
-          setGestureState('COMMITTED');
-          cooldownUntilRef.current = Date.now() + 1500;
+            const committed: SambhavCommittedEvent = {
+              text: displaySign,
+              confidence: prediction.confidence,
+              sequenceId: nowCommit,
+              timestamp: nowCommit,
+              eventId: `sambhav-seq-${nowCommit}-${Math.random().toString(36).substring(2, 6)}`,
+            };
+            setCommittedSign(committed);
+            setGestureState('COMMITTED');
+          } else {
+            setGestureState('IDLE');
+          }
+
+          cooldownUntilRef.current = nowCommit + 1500;
 
           setTimeout(() => {
             setGestureState('IDLE');
@@ -235,7 +245,10 @@ export function useSambhavModel2() {
         setHandsDetectedCount(handsDetected);
       }
 
-            const { vector, hasHand } = extract126Landmarks(results);
+            const { vector, hasHand: rawHasHand } = extract126Landmarks(results);
+      // Ignore resting hands positioned at the very bottom edge of the frame (wrist y > 0.94)
+      const primaryWristY = vector[1] || vector[64] || 0;
+      const hasHand = rawHasHand && primaryWristY <= 0.94;
 
       const now = Date.now();
 
@@ -316,10 +329,10 @@ export function useSambhavModel2() {
 
         const elapsedMs = signingStartTimeRef.current !== null ? now - signingStartTimeRef.current : 0;
 
-                if (
-          noHandCountRef.current >= 6 &&
-          elapsedMs >= 1600 &&
-          frameBufferRef.current.length >= 30 &&
+        if (
+          noHandCountRef.current >= 5 &&
+          elapsedMs >= 800 &&
+          frameBufferRef.current.length >= 16 &&
           !isAnalyzingRef.current &&
           signingStartTimeRef.current !== null
         ) {
@@ -327,7 +340,8 @@ export function useSambhavModel2() {
           frameBufferRef.current = [];
           triggerInference(captured);
         } else if (noHandCountRef.current > 8 && !isAnalyzingRef.current) {
-                    signingStartTimeRef.current = null;
+          signingStartTimeRef.current = null;
+          lastCommittedLabelRef.current = '';
           frameBufferRef.current = [];
           setSigningCountdown(null);
           setSigningProgress(0);

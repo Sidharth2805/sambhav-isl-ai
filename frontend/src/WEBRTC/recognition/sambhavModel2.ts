@@ -31,18 +31,18 @@ export class SambhavModel2InferenceEngine {
 
   public async predictSequence(sequence60x126: number[][]): Promise<SambhavModel2Prediction> {
     const configuredUrl = getMlServiceUrl();
-    const candidateEndpoints = [
-      this.endpoint,
-      'http://127.0.0.1:8000',
-      'http://localhost:8000',
-      configuredUrl,
-      PRIMARY_RENDER_ML_URL,
-    ];
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    const candidateEndpoints = isLocalHost
+      ? [this.endpoint, 'http://127.0.0.1:8000', 'http://localhost:8000', configuredUrl, PRIMARY_RENDER_ML_URL]
+      : [this.endpoint, configuredUrl, PRIMARY_RENDER_ML_URL];
     const uniqueCandidates = Array.from(new Set(candidateEndpoints.filter(Boolean)));
 
     for (const ep of uniqueCandidates) {
+      const isLocalEp = ep.includes('127.0.0.1') || ep.includes('localhost');
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2500);
+      const timeoutId = setTimeout(() => controller.abort(), isLocalEp ? 1200 : 8000);
 
       try {
         const response = await fetch(`${ep}/predict-landmarks`, {
@@ -107,19 +107,19 @@ export class SambhavModel2InferenceEngine {
 
   public async checkHealth(): Promise<{ ok: boolean; latencyMs: number }> {
     const configuredUrl = getMlServiceUrl();
-    const candidates = [
-      'http://127.0.0.1:8000',
-      'http://localhost:8000',
-      this.endpoint,
-      configuredUrl,
-      PRIMARY_RENDER_ML_URL,
-    ];
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    const candidates = isLocalHost
+      ? ['http://127.0.0.1:8000', 'http://localhost:8000', this.endpoint, configuredUrl, PRIMARY_RENDER_ML_URL]
+      : [this.endpoint, configuredUrl, PRIMARY_RENDER_ML_URL];
     const uniqueCandidates = Array.from(new Set(candidates.filter(Boolean)));
 
     for (const url of uniqueCandidates) {
+      const isLocalEp = url.includes('127.0.0.1') || url.includes('localhost');
       const start = performance.now();
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2000);
+      const timeoutId = setTimeout(() => controller.abort(), isLocalEp ? 1200 : 6000);
 
       try {
         const res = await fetch(`${url}/health`, { method: 'GET', signal: controller.signal });
