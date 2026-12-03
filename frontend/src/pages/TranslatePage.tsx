@@ -1039,7 +1039,7 @@ export const TranslatePage: React.FC = () => {
                               ? 'Evaluating Model...'
                               : gestureState === 'SIGN_DETECTED' || gestureState === 'COMMITTED'
                               ? `Detected: ${recognizedSign || 'Active Sign'}`
-                              : 'Ready to Sign (Hold gesture for 2s)'}
+                              : 'Ready to Sign (Hold gesture for 3s)'}
                           </span>
                           {gestureState === 'COLLECTING' && (
                             <div className="w-10 h-1 bg-white/20 rounded-full overflow-hidden ml-0.5">
