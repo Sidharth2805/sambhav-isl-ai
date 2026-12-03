@@ -559,7 +559,7 @@ export class SaanketBiLSTMClassifier implements ISLClassifier {
     let sequenceToSend: number[][];
     if (activeSpan >= 8 && firstActive !== -1 && lastActive !== -1) {
       const activeSlice = this.landmarkBuffer.slice(firstActive, lastActive + 1);
-      sequenceToSend = resampleSequence(activeSlice, 60);
+      sequenceToSend = activeSlice.length >= 15 && activeSlice.length <= 60 ? activeSlice : resampleSequence(activeSlice, 60);
     } else {
       sequenceToSend = resampleSequence(this.landmarkBuffer, 60);
     }

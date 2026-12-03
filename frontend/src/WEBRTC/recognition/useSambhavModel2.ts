@@ -160,11 +160,11 @@ export function useSambhavModel2() {
 
     setTelemetry((prev) => ({ ...prev, requestStatus: 'SENT' }));
     const startReq = performance.now();
-    const sequence60 = resampleSequenceTo60(capturedFrames);
+    const sequenceToPredict = capturedFrames.length >= 15 && capturedFrames.length <= 60 ? capturedFrames : resampleSequenceTo60(capturedFrames);
 
         (async () => {
       try {
-        const prediction = await sambhavModel2Engine.predictSequence(sequence60);
+        const prediction = await sambhavModel2Engine.predictSequence(sequenceToPredict);
         const latencyMs = Math.round(performance.now() - startReq);
 
         setTelemetry((prev) => ({

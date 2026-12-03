@@ -198,17 +198,10 @@ def run_bilstm_inference(sequence_input: np.ndarray) -> dict:
             'top_3': []
         }
 
-    # If sequence is not 60 frames, resample using linspace
-    if curr_len != SEQUENCE_LENGTH and curr_len > 1:
-        indices = np.linspace(0, curr_len - 1, SEQUENCE_LENGTH).astype(int)
-        seq_arr = seq_arr[indices]
-    elif curr_len == 1:
-        seq_arr = np.repeat(seq_arr, SEQUENCE_LENGTH, axis=0)
+    if seq_arr.ndim != 2 or seq_arr.shape[1] != NUM_FEATURES:
+        raise ValueError(f'Expected (N, {NUM_FEATURES}), got {seq_arr.shape}')
 
-    if seq_arr.shape != (SEQUENCE_LENGTH, NUM_FEATURES):
-        raise ValueError(f'Expected ({SEQUENCE_LENGTH}, {NUM_FEATURES}), got {seq_arr.shape}')
-
-    # Reject inactive or low-variance sequences
+    # Reject inactive or degenerate constant sequences before resampling/padding
     active_mask = (seq_arr != 0).any(axis=1)
     active_count = int(np.sum(active_mask))
     if active_count < 8:
@@ -244,13 +237,34 @@ def run_bilstm_inference(sequence_input: np.ndarray) -> dict:
             'top_3': []
         }
 
-    norm_seq = normalize_sequence(seq_arr)
-    if norm_seq.ndim == 2:
-        batch_input = np.expand_dims(norm_seq, axis=0)
+    # Build candidate 60-frame representations:
+    # - When 1 < curr_len < 60 (live browser capture), evaluate BOTH stretched and zero-padded
+    #   (matching extract_landmarks.py) so both short dynamic signs (answer, uncle) and long signs work.
+    candidates = []
+    if curr_len == 1:
+        candidates.append(np.repeat(seq_arr, SEQUENCE_LENGTH, axis=0))
+    elif curr_len == SEQUENCE_LENGTH:
+        candidates.append(seq_arr)
     else:
-        batch_input = norm_seq.reshape(1, SEQUENCE_LENGTH, NUM_FEATURES)
+        indices = np.linspace(0, curr_len - 1, SEQUENCE_LENGTH).astype(int)
+        candidates.append(seq_arr[indices])
+        if curr_len < SEQUENCE_LENGTH:
+            padded = np.zeros((SEQUENCE_LENGTH, NUM_FEATURES), dtype=np.float32)
+            padded[:curr_len] = seq_arr
+            candidates.append(padded)
 
-    preds = _predict_compiled(batch_input).numpy()[0]
+    best_preds = None
+    best_score = -1.0
+    for cand in candidates:
+        norm_seq = normalize_sequence(cand)
+        batch_input = norm_seq.reshape(1, SEQUENCE_LENGTH, NUM_FEATURES)
+        cand_preds = _predict_compiled(batch_input).numpy()[0]
+        top_prob = float(np.max(cand_preds))
+        if top_prob > best_score:
+            best_score = top_prob
+            best_preds = cand_preds
+
+    preds = best_preds
 
     top_indices = np.argsort(preds)[::-1][:5]
     top_3 = [
