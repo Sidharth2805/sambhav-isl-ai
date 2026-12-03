@@ -90,6 +90,7 @@ export const ISLModelDiagnosticPage: React.FC = () => {
     onResultsCount,
     handsDetectedCount,
     gestureState,
+    telemetry,
     error: recognitionError,
     startRecognition,
   } = useISLRecognition();
@@ -171,13 +172,14 @@ export const ISLModelDiagnosticPage: React.FC = () => {
     const detectedHandsStr: 'None' | 'Left' | 'Right' | 'Both' =
       handsDetectedCount === 2 ? 'Both' : handsDetectedCount === 1 ? 'Right' : 'None';
 
-    const top5Simulated: Top5Prediction[] = [
-      { class_id: currentClassObj.classIndex, label: predicted, confidence: confVal },
-      { class_id: (currentClassObj.classIndex + 1) % 169, label: 'Secondary Pose', confidence: Math.max(0.02, confVal * 0.1) },
-      { class_id: (currentClassObj.classIndex + 2) % 169, label: 'Alternative Pose', confidence: Math.max(0.01, confVal * 0.05) },
-      { class_id: (currentClassObj.classIndex + 3) % 169, label: 'Secondary Word', confidence: Math.max(0.005, confVal * 0.02) },
-      { class_id: (currentClassObj.classIndex + 4) % 169, label: 'Alternative Word', confidence: Math.max(0.002, confVal * 0.01) },
-    ];
+    const realTop5: Top5Prediction[] =
+      telemetry.top3 && telemetry.top3.length > 0
+        ? telemetry.top3.map((item) => ({
+            class_id: item.class_id,
+            label: ISL_VOCABULARY[item.label] || item.label,
+            confidence: item.confidence,
+          }))
+        : [{ class_id: currentClassObj.classIndex, label: predicted, confidence: confVal }];
 
     const newAttempt: DetailedAttempt = {
       attemptId: `att-${Date.now()}-${currentAttemptNum}`,
@@ -185,21 +187,21 @@ export const ISLModelDiagnosticPage: React.FC = () => {
       startTime: timestampStr,
       captureStartTime: timestampStr,
       captureEndTime: timestampStr,
-      inferenceTime: '33ms',
+      inferenceTime: `${telemetry.lastLatencyMs || 0}ms`,
       expectedLabel: cleanExpected,
       predictedLabel: predicted,
-      rawPredictedIndex: currentClassObj.classIndex,
+      rawPredictedIndex: realTop5[0]?.class_id ?? currentClassObj.classIndex,
       expectedClassIndex: currentClassObj.classIndex,
       confidence: confVal,
-      top1Confidence: confVal,
-      top2Label: 'Alternative',
-      top2Confidence: Math.max(0.0, confVal - 0.15),
-      margin: Math.min(1.0, confVal * 0.85),
+      top1Confidence: telemetry.top1Confidence || confVal,
+      top2Label: telemetry.top2Label || realTop5[1]?.label || '',
+      top2Confidence: telemetry.top2Confidence ?? realTop5[1]?.confidence ?? 0,
+      margin: telemetry.margin ?? 0,
       temporalVotingResult: predicted,
       sequenceShape: '60x126',
       handsDetected: detectedHandsStr,
-      leftHandPresencePct: handsDetectedCount > 0 ? 100 : 0,
-      rightHandPresencePct: handsDetectedCount > 0 ? 100 : 0,
+      leftHandPresencePct: telemetry.slot0Features > 0 ? 100 : 0,
+      rightHandPresencePct: telemetry.slot1Features > 0 ? 100 : 0,
       frameCount: frameCount || 60,
       validFrameCount: Math.min(frameCount, 60),
       sequenceValid,
@@ -207,7 +209,7 @@ export const ISLModelDiagnosticPage: React.FC = () => {
       accepted: isCorrect,
       isCorrect,
       rejectionReason,
-      top5: top5Simulated,
+      top5: realTop5,
       timestamp: timestampStr,
     };
 

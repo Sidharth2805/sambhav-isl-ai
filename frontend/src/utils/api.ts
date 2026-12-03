@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 const RENDER_BACKEND_URL = 'https://signbridge-backend-k4k5.onrender.com';
 const LOCAL_BACKEND_URL = 'http://localhost:8080';
 
@@ -6,19 +7,11 @@ const isLocalEnv =
   typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || import.meta.env.DEV);
 
-// Determine initial priority: configured URL, or local backend in local dev, otherwise Render
 let activeBackendUrl = configuredUrl || (isLocalEnv ? LOCAL_BACKEND_URL : RENDER_BACKEND_URL);
 
 function getCandidateUrls(): string[] {
-  const candidates: string[] = [];
-  if (activeBackendUrl) candidates.push(activeBackendUrl);
-  if (isLocalEnv) {
-    if (!candidates.includes(LOCAL_BACKEND_URL)) candidates.push(LOCAL_BACKEND_URL);
-    if (!candidates.includes(RENDER_BACKEND_URL)) candidates.push(RENDER_BACKEND_URL);
-  } else {
-    if (!candidates.includes(RENDER_BACKEND_URL)) candidates.push(RENDER_BACKEND_URL);
-  }
-  return candidates;
+  const candidates = [activeBackendUrl, isLocalEnv ? LOCAL_BACKEND_URL : null, RENDER_BACKEND_URL];
+  return Array.from(new Set(candidates.filter(Boolean))) as string[];
 }
 
 export async function apiRequest(
@@ -35,7 +28,7 @@ export async function apiRequest(
     const baseUrl = candidates[i];
     const headers: HeadersInit = {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
+      Accept: 'application/json',
     };
 
     if (accessToken) {
@@ -51,7 +44,6 @@ export async function apiRequest(
       signal: controller.signal,
     };
 
-    // Cookie-authenticated routes require credentials inclusion
     if (path.startsWith('/api/auth/')) {
       options.credentials = 'include';
     }
@@ -64,7 +56,6 @@ export async function apiRequest(
       const response = await fetch(`${baseUrl}${path}`, options);
       clearTimeout(timeoutId);
 
-      // On successful network connection, remember this baseUrl as working
       activeBackendUrl = baseUrl;
 
       if (response.status === 204) {
@@ -80,16 +71,18 @@ export async function apiRequest(
       }
 
       if (!response.ok) {
-        const errorMsg =
-          data?.message ||
-          data?.error ||
-          (response.status === 401
-            ? (path.includes('/login') ? 'Invalid email or password.' : 'Your session has expired. Please sign in again.')
-            : response.status === 403
-            ? 'Access denied. You do not have permission for this action.'
-            : `Request failed with status ${response.status}. Please check your connection.`);
-        
-        const apiErr: any = new Error(errorMsg);
+        let msg = data?.message || data?.error;
+        if (!msg) {
+          if (response.status === 401) {
+            msg = path.includes('/login') ? 'Invalid email or password.' : 'Your session has expired. Please sign in again.';
+          } else if (response.status === 403) {
+            msg = 'Access denied. You do not have permission for this action.';
+          } else {
+            msg = `Request failed with status ${response.status}. Please check your connection.`;
+          }
+        }
+
+        const apiErr: any = new Error(msg);
         apiErr.status = response.status;
         apiErr.data = data;
         throw apiErr;
@@ -99,26 +92,22 @@ export async function apiRequest(
     } catch (err: any) {
       clearTimeout(timeoutId);
 
-      // If it's an explicit API response error (status code >= 400), don't failover to next candidate — return the actual error
       if (err?.status) {
         throw err;
       }
 
       lastError = err;
-      // If network failure / connection refused on this candidate, continue loop to try next candidate
       if (i < candidates.length - 1) {
-        console.warn(`[SignBridge Auth] Failed to reach backend at ${baseUrl}, trying next candidate ${candidates[i + 1]}...`);
-        continue;
+        console.warn(`[SignBridge Auth] Failed to reach backend at ${baseUrl}, trying ${candidates[i + 1]}...`);
       }
     }
   }
 
-  // If all candidates failed:
   if (lastError?.name === 'AbortError') {
-    throw new Error('Server took too long to respond. The cloud service may be waking up (free tier cold start) — please wait a moment and try again.');
+    throw new Error('Server took too long to respond. The cloud service may be waking up, please wait a moment and try again.');
   }
   if (lastError?.message === 'Failed to fetch' || lastError?.message?.includes('NetworkError') || lastError?.message?.includes('fetch failed')) {
-    throw new Error('Cannot reach server. Please ensure the backend service is active or wait a few moments if waking from sleep.');
+    throw new Error('Cannot reach server. Please ensure the backend service is active.');
   }
   throw lastError || new Error('Cannot reach server.');
 }

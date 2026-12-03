@@ -62,12 +62,15 @@ export class SambhavModel2InferenceEngine {
         const rawLabel = data.gesture || data.label || 'NO_ACTIVE_SIGN';
         const confidence = typeof data.confidence === 'number' ? data.confidence : 0;
         const margin = typeof data.margin === 'number' ? data.margin : 0;
+        const top2Confidence = typeof data.top2_confidence === 'number' ? data.top2_confidence : 0;
+        const marginRatio = typeof data.margin_ratio === 'number'
+          ? data.margin_ratio
+          : (top2Confidence > 0 ? confidence / top2Confidence : 2.0);
         
-        // In a 169-class model, uniform random is 0.59%.
-        // A confidence >= 0.12 with margin >= 0.02, or confidence >= 0.20, represents a significant prediction.
         const isReliable = rawLabel !== 'NO_ACTIVE_SIGN' && (
-          (confidence >= 0.12 && margin >= 0.02) ||
-          confidence >= 0.20
+          typeof data.is_reliable === 'boolean'
+            ? data.is_reliable
+            : ((confidence >= 0.20 && margin >= 0.04 && marginRatio >= 1.30) || confidence >= 0.35)
         );
         this.endpoint = ep;
 
@@ -87,7 +90,6 @@ export class SambhavModel2InferenceEngine {
         };
       } catch {
         clearTimeout(timeoutId);
-        // Try next candidate endpoint
       }
     }
 
@@ -123,6 +125,10 @@ export class SambhavModel2InferenceEngine {
         const res = await fetch(`${url}/health`, { method: 'GET', signal: controller.signal });
         clearTimeout(timeoutId);
         if (res.ok) {
+          const healthData = await res.json().catch(() => ({}));
+          if (typeof healthData?.num_classes === 'number' && healthData.num_classes !== 169) {
+            continue;
+          }
           const latencyMs = Math.max(1, Math.round(performance.now() - start));
           this.endpoint = url;
           return { ok: true, latencyMs };

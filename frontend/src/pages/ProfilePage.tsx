@@ -18,45 +18,36 @@ export const ProfilePage: React.FC = () => {
   const { user, updateUserName, updateUserAvatar, updateUserProfile } = useAuth();
   const { fontSize, setFontSize, theme, toggleTheme, setLanguage: setAppLanguage } = useAccessibility();
 
-  // Guide tutorial preferences
   const [guideEnabled, setGuideEnabled] = useState<boolean>(() => isCommunicateGuideEnabled());
   const [guideFeedback, setGuideFeedback] = useState<string | null>(null);
 
-  // Global App Animations & Transitions preferences
   const [animationsEnabled, setAnimationsEnabledState] = useState<boolean>(() => isAppAnimationsEnabled());
   const [animationFeedback, setAnimationFeedback] = useState<string | null>(null);
 
-  // Rating & Support Modals
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [feedbackModalTab, setFeedbackModalTab] = useState<'feedback' | 'contact'>('feedback');
 
-  // Name editing state
   const [name, setName] = useState(user?.name || '');
   const [savingName, setSavingName] = useState(false);
   const [nameSuccess, setNameSuccess] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
 
-  // Avatar states
   const [avatarSuccess, setAvatarSuccess] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Profile preferences
   const profile = user?.profile;
   const [language, setLanguage] = useState(profile?.preferredLanguage || 'English');
   const signLanguage = 'ISL';
   const [commPreference, setCommPreference] = useState(profile?.communicationPreference || 'text');
   const [needs, setNeeds] = useState<string[]>(profile?.accessibilityNeeds || []);
   
-  // Local state managers for preferences
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefError, setPrefError] = useState<string | null>(null);
   const [prefSuccess, setPrefSuccess] = useState<string | null>(null);
 
-  // Live dynamic initial based on entered name
   const liveInitial = (name || user?.name || 'U').trim().charAt(0).toUpperCase();
   const customAvatarUrl = user?.avatarUrl;
 
-  // Handle Name update
   const handleSaveName = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -78,7 +69,6 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
-  // Handle Avatar file upload
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {

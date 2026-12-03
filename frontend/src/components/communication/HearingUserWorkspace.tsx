@@ -113,7 +113,6 @@ export const HearingUserWorkspace: React.FC<HearingUserWorkspaceProps> = ({
   const videoParentRef = useRef<HTMLDivElement | null>(null);
   const [copied, setCopied] = useState(false);
 
-  // 3-Second Camera Inactivity Auto-Hide Controls
   const [internalControlsVisible, setInternalControlsVisible] = useState(true);
   const hideTimerRef = useRef<any>(null);
 
@@ -266,9 +265,9 @@ export const HearingUserWorkspace: React.FC<HearingUserWorkspaceProps> = ({
       {/* 2-Column Responsive Layout: Mobile: Video First (Top) & Chat Second (Bottom) | Desktop: Left Chat, Right Video */}
       <div className="flex-1 flex flex-col lg:grid lg:grid-cols-12 gap-3.5 min-h-0 h-full overflow-hidden">
         
-        {/* ========================================================= */}
+        
         {/* VIDEO CAMERA ARENA (Mobile: ORDER-1 TOP | Desktop: RIGHT)  */}
-        {/* ========================================================= */}
+        
         <section className="order-1 lg:order-2 lg:col-span-6 flex flex-col gap-2.5 shrink-0 lg:shrink lg:h-full min-h-0">
           
           {/* Top Room Code & Connection Banner */}
@@ -602,9 +601,9 @@ export const HearingUserWorkspace: React.FC<HearingUserWorkspaceProps> = ({
           </div>
         </section>
 
-        {/* ========================================================= */}
+        
         {/* LIVE CONVERSATION CHAT (Mobile: ORDER-2 BOTTOM | Desktop: LEFT) */}
-        {/* ========================================================= */}
+        
         <section className="order-2 lg:order-1 lg:col-span-6 bg-white dark:bg-[#151c28] rounded-[24px] border border-[#e0e3e5] dark:border-[#243044] shadow-sm flex flex-col flex-1 lg:h-full min-h-[280px] lg:min-h-0 overflow-hidden">
           
           {/* Header with TTS Speech Audio Controls & Read Selected Text */}

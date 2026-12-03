@@ -16,7 +16,6 @@ export const SupportContactSection: React.FC<SupportContactSectionProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  // Image / Screenshot upload state
   const [attachmentPreview, setAttachmentPreview] = useState<string | null>(null);
   const [attachmentName, setAttachmentName] = useState<string | null>(null);
   const [attachmentSize, setAttachmentSize] = useState<string | null>(null);

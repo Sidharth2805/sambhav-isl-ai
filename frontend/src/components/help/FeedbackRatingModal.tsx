@@ -15,7 +15,6 @@ export const FeedbackRatingModal: React.FC<FeedbackRatingModalProps> = ({
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'feedback' | 'contact'>(defaultTab);
 
-  // Rating & Review State
   const [rating, setRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [category, setCategory] = useState<string>('ISL Recognition Accuracy');
@@ -24,7 +23,6 @@ export const FeedbackRatingModal: React.FC<FeedbackRatingModalProps> = ({
   const [submittingReview, setSubmittingReview] = useState<boolean>(false);
   const [reviewSubmitted, setReviewSubmitted] = useState<boolean>(false);
 
-  // Direct Contact State
   const [contactName, setContactName] = useState<string>(user?.name || '');
   const [contactEmail, setContactEmail] = useState<string>(user?.email || '');
   const [contactCategory, setContactCategory] = useState<string>('Technical Issue');
@@ -32,7 +30,6 @@ export const FeedbackRatingModal: React.FC<FeedbackRatingModalProps> = ({
   const [submittingContact, setSubmittingContact] = useState<boolean>(false);
   const [contactSubmitted, setContactSubmitted] = useState<boolean>(false);
 
-  // Screenshot / Image Attachment State
   const [attachmentPreview, setAttachmentPreview] = useState<string | null>(null);
   const [attachmentName, setAttachmentName] = useState<string | null>(null);
   const [attachmentSize, setAttachmentSize] = useState<string | null>(null);

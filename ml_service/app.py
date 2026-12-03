@@ -34,7 +34,7 @@ app.add_middleware(
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODELS_DIR = os.path.join(BASE_DIR, 'models')
 
-# Attention Layer Implementation (registered for custom keras layer compatibility if present)
+# Custom AttentionLayer for model loading
 @tf.keras.utils.register_keras_serializable()
 class AttentionLayer(tf.keras.layers.Layer):
     def __init__(self, units=96, **kwargs):
@@ -92,6 +92,11 @@ else:
     LABEL_MAPPING = {str(i): f'CLASS_{i}' for i in range(NUM_CLASSES)}
 
 print(f'[Sambhav ML] Loaded {len(LABEL_MAPPING)} label classes.')
+
+if SEQUENCE_LENGTH != 60 or NUM_FEATURES != 126 or NUM_CLASSES != 169 or len(LABEL_MAPPING) != 169:
+    raise RuntimeError(
+        f'Invalid model contract: expected (60, 126)->169, got ({SEQUENCE_LENGTH}, {NUM_FEATURES})->{NUM_CLASSES} with {len(LABEL_MAPPING)} labels'
+    )
 
 if os.path.exists(MEAN_PATH) and os.path.exists(STD_PATH):
     mean_vec = np.squeeze(np.load(MEAN_PATH)).astype(np.float32)
@@ -162,12 +167,12 @@ def extract_landmarks_from_cv2_frame(frame: np.ndarray):
 
     return landmarks.flatten(), has_hand
 
-# Pre-compiled static computational graph for optimal CPU inference throughput
+# Pre-compiled inference graph
 @tf.function(input_signature=[tf.TensorSpec(shape=[1, SEQUENCE_LENGTH, NUM_FEATURES], dtype=tf.float32)])
 def _predict_compiled(batch_tensor: tf.Tensor) -> tf.Tensor:
     return model(batch_tensor, training=False)
 
-# Warm up compiled graph at startup to eliminate first-request compilation latency
+# Warm up compiled graph
 try:
     _warmup_input = np.zeros((1, SEQUENCE_LENGTH, NUM_FEATURES), dtype=np.float32)
     _predict_compiled(_warmup_input)
@@ -187,6 +192,8 @@ def run_bilstm_inference(sequence_input: np.ndarray) -> dict:
             'top2_confidence': 0.0,
             'top2_label': '',
             'margin': 0.0,
+            'margin_ratio': 0.0,
+            'is_reliable': False,
             'phrase': '',
             'top_3': []
         }
@@ -201,7 +208,7 @@ def run_bilstm_inference(sequence_input: np.ndarray) -> dict:
     if seq_arr.shape != (SEQUENCE_LENGTH, NUM_FEATURES):
         raise ValueError(f'Expected ({SEQUENCE_LENGTH}, {NUM_FEATURES}), got {seq_arr.shape}')
 
-    # Activity & Variance Gating: Reject zero or empty sequences before softmax
+    # Reject inactive or low-variance sequences
     active_mask = (seq_arr != 0).any(axis=1)
     active_count = int(np.sum(active_mask))
     if active_count < 8:
@@ -213,14 +220,16 @@ def run_bilstm_inference(sequence_input: np.ndarray) -> dict:
             'top2_confidence': 0.0,
             'top2_label': '',
             'margin': 0.0,
+            'margin_ratio': 0.0,
+            'is_reliable': False,
             'phrase': '',
             'top_3': []
         }
 
     active_frames = seq_arr[active_mask]
-    var_sum = float(np.sum(np.var(active_frames, axis=0)))
-    # Non-blocking threshold allowing static alphabet letter holds
-    if var_sum < 0.00005:
+    # Check spatial spread across landmarks so static ISL letters (A-Z) are not rejected for being held steady
+    spatial_spread = float(np.ptp(active_frames))
+    if spatial_spread < 1e-5:
         return {
             'gesture': 'NO_ACTIVE_SIGN',
             'label': 'NO_ACTIVE_SIGN',
@@ -229,6 +238,8 @@ def run_bilstm_inference(sequence_input: np.ndarray) -> dict:
             'top2_confidence': 0.0,
             'top2_label': '',
             'margin': 0.0,
+            'margin_ratio': 0.0,
+            'is_reliable': False,
             'phrase': '',
             'top_3': []
         }
@@ -252,12 +263,20 @@ def run_bilstm_inference(sequence_input: np.ndarray) -> dict:
 
     top1_confidence = float(preds[top1_idx])
     top2_confidence = float(preds[top2_idx])
-    margin = top1_confidence - top2_confidence
+    margin = float(top1_confidence - top2_confidence)
+    margin_ratio = float(top1_confidence / (top2_confidence + 1e-6))
 
     raw_label = LABEL_MAPPING.get(str(top1_idx), f'CLASS_{top1_idx}')
     top2_label = LABEL_MAPPING.get(str(top2_idx), f'CLASS_{top2_idx}')
 
     phrase = FRIENDLY_PHRASES.get(raw_label.lower(), FRIENDLY_PHRASES.get(raw_label, format_class_name(raw_label)))
+
+    is_reliable = bool(
+        raw_label != 'NO_ACTIVE_SIGN' and (
+            (top1_confidence >= 0.20 and margin >= 0.04 and margin_ratio >= 1.30)
+            or top1_confidence >= 0.35
+        )
+    )
 
     return {
         'gesture': raw_label,
@@ -267,6 +286,8 @@ def run_bilstm_inference(sequence_input: np.ndarray) -> dict:
         'top2_confidence': top2_confidence,
         'top2_label': top2_label,
         'margin': margin,
+        'margin_ratio': margin_ratio,
+        'is_reliable': is_reliable,
         'phrase': phrase,
         'top_3': top_3,
     }
@@ -387,9 +408,7 @@ async def scan_handwriting_prescription(req: OCRScanRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"OCR processing failed: {str(e)}")
 
-# ============================================================
-# SESSION HISTORY & GRAMMAR CONVERSION FOR TRANSLATE FEATURE
-# ============================================================
+# Session history & grammar conversion
 
 HISTORY_PATH = os.path.join(BASE_DIR, 'history.json')
 
@@ -399,27 +418,24 @@ if not os.path.exists(HISTORY_PATH):
 
 def load_history():
     try:
-        if not os.path.exists(HISTORY_PATH):
-            return []
-        with open(HISTORY_PATH, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-        return data if isinstance(data, list) else []
+        if os.path.exists(HISTORY_PATH):
+            with open(HISTORY_PATH, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            return data if isinstance(data, list) else []
     except Exception as e:
         print('[Sambhav ML] History loading error:', e)
-        return []
+    return []
 
 def save_history(gloss, english):
     try:
         history = load_history()
-        history_item = {
+        history.insert(0, {
             'gloss': str(gloss),
             'english': str(english),
             'created_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-        }
-        history.insert(0, history_item)
-        history = history[:100]
+        })
         with open(HISTORY_PATH, 'w', encoding='utf-8') as f:
-            json.dump(history, f, ensure_ascii=False, indent=2)
+            json.dump(history[:100], f, ensure_ascii=False, indent=2)
         return True
     except Exception as e:
         print('[Sambhav ML] History saving error:', e)
@@ -580,22 +596,9 @@ async def convert_gloss(req: ConvertRequest):
         english = convert_gloss_to_english(gloss)
         if gloss.strip() and english.strip():
             save_history(gloss, english)
-        return {
-            "success": True,
-            "gloss": gloss,
-            "english": english,
-            "sentence": english
-        }
+        return {"success": True, "gloss": gloss, "english": english, "sentence": english}
     except Exception as e:
-        return {
-            "success": False,
-            "error": str(e)
-        }
-    except Exception as e:
-        return {
-            "success": False,
-            "error": str(e)
-        }
+        return {"success": False, "error": str(e)}
 
 @app.get("/history")
 async def get_history():

@@ -27,6 +27,7 @@ export const ISLModelTestPage: React.FC = () => {
     frameCount,
     onResultsCount,
     handsDetectedCount,
+    telemetry,
     error: recognitionError,
     startRecognition,
   } = useISLRecognition();
@@ -43,17 +44,26 @@ export const ISLModelTestPage: React.FC = () => {
     }
   }, [startRecognition]);
 
-  // Update top predictions from prediction context
+  // Update top predictions strictly from real ML service top_3 / telemetry
   useEffect(() => {
-    if (currentGesture) {
+    if (telemetry.top3 && telemetry.top3.length > 0) {
+      setTopPredictions(
+        telemetry.top3.slice(0, 3).map((item) => ({
+          label: ISL_VOCABULARY[item.label] || item.label,
+          confidence: item.confidence,
+        }))
+      );
+    } else if (currentGesture) {
       const top1Label = translatedText || currentGesture;
-      setTopPredictions([
-        { label: top1Label, confidence: confidence || 0.85 },
-        { label: 'Secondary Class', confidence: Math.max(0.05, (confidence || 0.85) * 0.1) },
-        { label: 'Alternative Pose', confidence: Math.max(0.02, (confidence || 0.85) * 0.05) },
-      ]);
+      const preds = [{ label: top1Label, confidence: confidence || 0 }];
+      if (telemetry.top2Label) {
+        preds.push({ label: telemetry.top2Label, confidence: telemetry.top2Confidence || 0 });
+      }
+      setTopPredictions(preds);
+    } else {
+      setTopPredictions([]);
     }
-  }, [currentGesture, confidence, translatedText]);
+  }, [currentGesture, confidence, translatedText, telemetry.top3, telemetry.top2Label, telemetry.top2Confidence]);
 
   // Handle Capture Test Result
   const handleCaptureResult = useCallback(() => {

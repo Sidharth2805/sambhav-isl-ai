@@ -44,6 +44,8 @@ export interface ISLInferenceResult {
   top2Confidence?: number;
   top2Label?: string;
   margin?: number;
+  marginRatio?: number;
+  isReliable?: boolean;
   label?: string;
   phrase?: string;
   isRealModel?: boolean;
@@ -307,16 +309,9 @@ export class SaanketBiLSTMClassifier implements ISLClassifier {
     const localUrls = ['http://127.0.0.1:8000', 'http://localhost:8000'];
     const cloudUrl = 'https://sambhav-ml.onrender.com';
 
-    if (serviceUrl) {
-      this.candidateUrls = [serviceUrl.replace(/\/+$/, '')];
-    } else {
-      // Prioritize local ultra-fast inference (15ms), fallback to env and cloud
-      const unique = new Set<string>();
-      localUrls.forEach(u => unique.add(u));
-      if (envUrl) unique.add(envUrl);
-      unique.add(cloudUrl);
-      this.candidateUrls = Array.from(unique);
-    }
+    this.candidateUrls = serviceUrl
+      ? [serviceUrl.replace(/\/+$/, '')]
+      : Array.from(new Set([...localUrls, envUrl, cloudUrl].filter(Boolean)));
     this.activeUrl = this.candidateUrls[0];
   }
 
@@ -345,6 +340,9 @@ export class SaanketBiLSTMClassifier implements ISLClassifier {
 
         if (res.ok) {
           const data = await res.json();
+          if (typeof data?.num_classes === 'number' && data.num_classes !== 169) {
+            continue;
+          }
           this.activeUrl = url;
           this.isOnline = true;
           this.lastPingMs = Math.round(performance.now() - start);
@@ -374,26 +372,26 @@ export class SaanketBiLSTMClassifier implements ISLClassifier {
   }
 
   public addFrame(landmarks: ISLLandmarks): void {
-    // 1. Flatten into exact 126-dimensional coordinate vector matching saanket_bilstm.keras model schema:
-    // 0..62: Left Hand (21 landmarks x 3)
-    // 63..125: Right Hand (21 landmarks x 3)
+    // 1. Flatten into 126-dim vector matching extract_landmarks.py training schema:
+    // Left first, Right second; if only 1 hand is present, it occupies slot 0 (0..62).
     const frame126: number[] = new Array(126).fill(0.0);
+    const handsToPack: ISLLandmark[][] = [];
 
     if (landmarks.leftHand && landmarks.leftHand.length > 0) {
-      landmarks.leftHand.slice(0, 21).forEach((lm, i) => {
-        frame126[i * 3] = lm.x ?? 0.0;
-        frame126[i * 3 + 1] = lm.y ?? 0.0;
-        frame126[i * 3 + 2] = lm.z ?? 0.0;
-      });
+      handsToPack.push(landmarks.leftHand);
+    }
+    if (landmarks.rightHand && landmarks.rightHand.length > 0) {
+      handsToPack.push(landmarks.rightHand);
     }
 
-    if (landmarks.rightHand && landmarks.rightHand.length > 0) {
-      landmarks.rightHand.slice(0, 21).forEach((lm, i) => {
-        frame126[63 + i * 3] = lm.x ?? 0.0;
-        frame126[63 + i * 3 + 1] = lm.y ?? 0.0;
-        frame126[63 + i * 3 + 2] = lm.z ?? 0.0;
+    handsToPack.slice(0, 2).forEach((hand, handIdx) => {
+      const baseOffset = handIdx * 63;
+      hand.slice(0, 21).forEach((lm, i) => {
+        frame126[baseOffset + i * 3] = lm.x ?? 0.0;
+        frame126[baseOffset + i * 3 + 1] = lm.y ?? 0.0;
+        frame126[baseOffset + i * 3 + 2] = lm.z ?? 0.0;
       });
-    }
+    });
 
     // Append to rolling buffer (up to 160 frames capacity for complete 5s captures)
     this.landmarkBuffer.push(frame126);
@@ -623,6 +621,8 @@ export class SaanketBiLSTMClassifier implements ISLClassifier {
               top2Confidence: result.top2_confidence || 0.0,
               top2Label: result.top2_label ? formatISLLabel(result.top2_label) : '',
               margin: result.margin || 0.0,
+              marginRatio: typeof result.margin_ratio === 'number' ? result.margin_ratio : undefined,
+              isReliable: typeof result.is_reliable === 'boolean' ? result.is_reliable : undefined,
               label: formattedText,
               phrase: formattedText,
               isRealModel: true,

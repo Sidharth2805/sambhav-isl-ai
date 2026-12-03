@@ -13,8 +13,12 @@ const HAND_CONNECTIONS: [number, number][] = [
   [0, 17], [0, 5]                         // Palm base
 ];
 
-function drawSkeletonOnCanvas(results: any) {
-  const canvas = document.querySelector('canvas[data-gesture-canvas="true"]') as HTMLCanvasElement;
+function drawSkeletonOnCanvas(results: any, cachedCanvasRef?: { current: HTMLCanvasElement | null }) {
+  let canvas = cachedCanvasRef?.current || null;
+  if (!canvas || !document.body.contains(canvas)) {
+    canvas = document.querySelector('canvas[data-gesture-canvas="true"]') as HTMLCanvasElement;
+    if (cachedCanvasRef) cachedCanvasRef.current = canvas;
+  }
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -113,6 +117,11 @@ export function useSambhavModel2() {
   const cooldownUntilRef = useRef<number>(0);
   const noHandCountRef = useRef<number>(0);
   const lastCommittedLabelRef = useRef<string>('');
+  const canvasElRef = useRef<HTMLCanvasElement | null>(null);
+  const lastMediaPipeSendRef = useRef<number>(0);
+  const lastUiSyncRef = useRef<number>(0);
+  const lastHandsCountRef = useRef<number>(-1);
+  const lastCountdownRef = useRef<number | null>(null);
   const lastCommitTimeRef = useRef<number>(0);
 
   // Check health & measure latency periodically
@@ -153,8 +162,7 @@ export function useSambhavModel2() {
     const startReq = performance.now();
     const sequence60 = resampleSequenceTo60(capturedFrames);
 
-    // Non-blocking detached async inference execution
-    (async () => {
+        (async () => {
       try {
         const prediction = await sambhavModel2Engine.predictSequence(sequence60);
         const latencyMs = Math.round(performance.now() - startReq);
@@ -197,8 +205,7 @@ export function useSambhavModel2() {
             setSigningProgress(0);
           }, 1500);
         } else {
-          // CRITICAL: Strictly reject low-confidence/ambiguous gestures to prevent false demo/mock signs from flashing
-          setCurrentGesture(null);
+                    setCurrentGesture(null);
           setConfidence(0);
           setGestureState('IDLE');
           setSigningCountdown(null);
@@ -220,24 +227,20 @@ export function useSambhavModel2() {
 
   const handleMediaPipeResults = useCallback(
     (results: any) => {
-      // 1. Draw hand skeletons in real time
-      drawSkeletonOnCanvas(results);
+      drawSkeletonOnCanvas(results, canvasElRef);
 
       const handsDetected = results?.multiHandLandmarks?.length || 0;
-      setHandsDetectedCount(handsDetected);
+      if (lastHandsCountRef.current !== handsDetected) {
+        lastHandsCountRef.current = handsDetected;
+        setHandsDetectedCount(handsDetected);
+      }
 
-      // 2. Extract 126-dim vector (Left=0, Right=1)
-      const { vector, hasHand } = extract126Landmarks(results);
+            const { vector, hasHand } = extract126Landmarks(results);
 
       const now = Date.now();
 
-      // Telemetry statistics
-      let nonZeroCount = 0;
-      let minVal = 0;
-      let maxVal = 0;
-      let sumVal = 0;
-      for (let i = 0; i < vector.length; i++) {
-        const v = vector[i];
+      let nonZeroCount = 0, minVal = 0, maxVal = 0, sumVal = 0;
+      for (const v of vector) {
         if (v !== 0) {
           nonZeroCount++;
           if (minVal === 0 || v < minVal) minVal = v;
@@ -246,31 +249,17 @@ export function useSambhavModel2() {
         }
       }
       const meanVal = nonZeroCount > 0 ? sumVal / nonZeroCount : 0;
-      let slot0HasData = 0;
-      let slot1HasData = 0;
-      for (let i = 0; i < 63; i++) {
-        if (vector[i] !== 0) {
-          slot0HasData = 63;
-          break;
-        }
-      }
-      for (let i = 63; i < 126; i++) {
-        if (vector[i] !== 0) {
-          slot1HasData = 63;
-          break;
-        }
-      }
+      const slot0HasData = vector.slice(0, 63).some((v) => v !== 0) ? 63 : 0;
+      const slot1HasData = vector.slice(63, 126).some((v) => v !== 0) ? 63 : 0;
 
-      // Watchdog: If analyzing for > 5000ms without response, reset state cleanly
-      if (isAnalyzingRef.current && now - analyzingStartTimeRef.current > 5000) {
+            if (isAnalyzingRef.current && now - analyzingStartTimeRef.current > 5000) {
         isAnalyzingRef.current = false;
         setGestureState('IDLE');
         setSigningCountdown(null);
         setSigningProgress(0);
       }
 
-      // 3. State Machine (2-second continuous gesture window for responsive ISL recognition)
-      const SIGNING_WINDOW_MS = 2000;
+            const SIGNING_WINDOW_MS = 2000;
 
       if (hasHand) {
         noHandCountRef.current = 0;
@@ -293,21 +282,27 @@ export function useSambhavModel2() {
         const remainingSecs = Math.max(1, Math.ceil((SIGNING_WINDOW_MS - elapsedMs) / 1000));
         const progress = Math.min(100, Math.round((elapsedMs / SIGNING_WINDOW_MS) * 100));
 
-        setSigningCountdown(remainingSecs);
-        setSigningProgress(progress);
+        if (lastCountdownRef.current !== remainingSecs) {
+          lastCountdownRef.current = remainingSecs;
+          setSigningCountdown(remainingSecs);
+        }
 
-        setTelemetry((prev) => ({
-          ...prev,
-          cameraActive: true,
-          handsDetected,
-          bufferedFrames: frameBufferRef.current.length,
-          featureVectorDim: 126,
-          slot0Features: slot0HasData,
-          slot1Features: slot1HasData,
-          minVal,
-          maxVal,
-          meanVal,
-        }));
+        if (now - lastUiSyncRef.current >= 160) {
+          lastUiSyncRef.current = now;
+          setSigningProgress(progress);
+          setTelemetry((prev) => ({
+            ...prev,
+            cameraActive: true,
+            handsDetected,
+            bufferedFrames: frameBufferRef.current.length,
+            featureVectorDim: 126,
+            slot0Features: slot0HasData,
+            slot1Features: slot1HasData,
+            minVal,
+            maxVal,
+            meanVal,
+          }));
+        }
 
         // 2-second window reached with sufficient frame count
         if (elapsedMs >= SIGNING_WINDOW_MS && frameBufferRef.current.length >= 20) {
@@ -321,8 +316,7 @@ export function useSambhavModel2() {
 
         const elapsedMs = signingStartTimeRef.current !== null ? now - signingStartTimeRef.current : 0;
 
-        // Natural gesture drop completion (must have completed at least 1.6s of signing)
-        if (
+                if (
           noHandCountRef.current >= 6 &&
           elapsedMs >= 1600 &&
           frameBufferRef.current.length >= 30 &&
@@ -333,20 +327,22 @@ export function useSambhavModel2() {
           frameBufferRef.current = [];
           triggerInference(captured);
         } else if (noHandCountRef.current > 8 && !isAnalyzingRef.current) {
-          // Hand vanished or aborted before full duration: cleanly reset to IDLE without false predictions
-          signingStartTimeRef.current = null;
+                    signingStartTimeRef.current = null;
           frameBufferRef.current = [];
           setSigningCountdown(null);
           setSigningProgress(0);
           setGestureState('IDLE');
         }
 
-        setTelemetry((prev) => ({
-          ...prev,
-          cameraActive: true,
-          handsDetected: 0,
-          bufferedFrames: frameBufferRef.current.length,
-        }));
+        if (now - lastUiSyncRef.current >= 160) {
+          lastUiSyncRef.current = now;
+          setTelemetry((prev) => ({
+            ...prev,
+            cameraActive: true,
+            handsDetected: 0,
+            bufferedFrames: frameBufferRef.current.length,
+          }));
+        }
       }
     },
     [triggerInference]
@@ -365,12 +361,12 @@ export function useSambhavModel2() {
     }
 
     const now = Date.now();
-    // Safety watchdog: reset isProcessing if stuck for > 1500ms
-    if (isProcessingRef.current && now - processingStartTimeRef.current > 1500) {
+        if (isProcessingRef.current && now - processingStartTimeRef.current > 1500) {
       isProcessingRef.current = false;
     }
 
-    if (!isProcessingRef.current) {
+    if (!isProcessingRef.current && now - lastMediaPipeSendRef.current >= 55) {
+      lastMediaPipeSendRef.current = now;
       isProcessingRef.current = true;
       processingStartTimeRef.current = now;
       try {

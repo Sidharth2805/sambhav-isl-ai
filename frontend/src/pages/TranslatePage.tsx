@@ -55,15 +55,12 @@ export const TranslatePage: React.FC = () => {
   const { t } = useAccessibility();
   const { speak, speaking } = useTextToSpeech();
 
-  // Communication Session Active State (Lobby vs Active)
   const [inSession, setInSession] = useState(false);
   const [showSummaryModal, setShowSummaryModal] = useState(false);
   const [showScanModal, setShowScanModal] = useState(false);
 
-  // Active Mode (Unified Speech/Text <-> ISL and ISL <-> Text)
   const [activeMode, setActiveMode] = useState<'SPEECH_TEXT_TO_ISL' | 'ISL_TO_TEXT'>('SPEECH_TEXT_TO_ISL');
 
-  // Persistent Media Stream State (Camera active only for ISL recognition)
   const gestureVideoRef = useRef<HTMLVideoElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
@@ -78,7 +75,6 @@ export const TranslatePage: React.FC = () => {
     }
   }, []);
 
-  // Real-Time SAMBHAV MODEL 2 Recognition Hook (169 ISL Classes)
   const {
     isRecognizing: isISLRecognizing,
     currentGesture: recognizedSign,
@@ -96,7 +92,6 @@ export const TranslatePage: React.FC = () => {
     stopRecognition: stopISLRecognition,
   } = useSambhavModel2();
 
-  // Speech & Captions State
   const [isListening, setIsListening] = useState(false);
   const [speechLang, setSpeechLang] = useState('en-IN');
   const [micError, setMicError] = useState<string | null>(null);
@@ -108,21 +103,17 @@ export const TranslatePage: React.FC = () => {
   const shouldListenRef = useRef(false);
   const restartTimeoutRef = useRef<any>(null);
 
-  // Text Mode State & Word Highlighting
   const [inputText, setInputText] = useState('');
   const [textMessages, setTextMessages] = useState<ChatMessage[]>([]);
   const [activeSigningMessageId, setActiveSigningMessageId] = useState<string | null>(null);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(-1);
 
-  // ISL to Text Signed Conversation Feed
   const [signedMessages, setSignedMessages] = useState<{ id: string; sign: string; phrase: string; confidence: number; timestamp: string }[]>([]);
   const signedMessagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  // ISL Avatar Sequence State
   const [_currentSequence, setCurrentSequence] = useState<SignSequenceDto | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // Settings & Speed Control (0.75x, 1.0x, 1.25x, 1.5x, 2.0x, 2.5x, 3.0x)
   const [captionFontSize, setCaptionFontSize] = useState<'sm' | 'md' | 'lg'>('lg');
   const [avatarSpeed, setAvatarSpeed] = useState<number>(1.0);
   const [autoSpeakGestures] = useState(true);
@@ -133,7 +124,6 @@ export const TranslatePage: React.FC = () => {
   const [modelPath, setModelPath] = useState('/models/ybot.glb');
   const [activeAvatarChar, setActiveAvatarChar] = useState<string | null>(null);
 
-  // Auto-trigger letter-by-letter 3D avatar signing when speech live caption or text changes
   useEffect(() => {
     if (activeMode === 'SPEECH_TEXT_TO_ISL') {
       const activeText = liveCaption;
@@ -161,7 +151,6 @@ export const TranslatePage: React.FC = () => {
     signedMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [signedMessages]);
 
-  // Handle user manual scroll in chat window
   const handleChatScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const target = e.currentTarget;
     const isNearBottom = target.scrollHeight - target.scrollTop - target.clientHeight < 60;
@@ -173,7 +162,6 @@ export const TranslatePage: React.FC = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, []);
 
-  // Text Selection tracking for Read Selected Text
   const [selectedText, setSelectedText] = useState<string>('');
 
   useEffect(() => {
@@ -193,7 +181,6 @@ export const TranslatePage: React.FC = () => {
     }
   }, [selectedText, speak]);
 
-  // Handle WhatsApp-Style Consolidated Message Dispatch
   const handleSendSignedMessage = useCallback((finalSentence: string) => {
     if (!finalSentence || !finalSentence.trim()) return;
 
@@ -222,7 +209,6 @@ export const TranslatePage: React.FC = () => {
     }
   }, [autoSpeakGestures, speak]);
 
-  // Fast Instant Sign Tokenizer & Sequencer
   const translateTextToSign = useCallback((text: string, messageId?: string) => {
     if (!text || !text.trim()) return;
 
@@ -273,7 +259,6 @@ export const TranslatePage: React.FC = () => {
     }
   }, [avatarSpeed]);
 
-  // Safe Continuous Speech Recognition Engine with Auto-Recovery
   const startContinuousListening = useCallback(() => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
@@ -436,7 +421,6 @@ export const TranslatePage: React.FC = () => {
     }
   }, []);
 
-  // Authoritative camera management functions
   const stopCamera = useCallback(() => {
     stopISLRecognition();
     if (mediaStreamRef.current) {
@@ -750,9 +734,7 @@ export const TranslatePage: React.FC = () => {
           </div>
         </header>
 
-        {/* ========================================================================= */}
-        {/* SCREEN 1: LOBBY (START COMMUNICATION) WITH AMBIENT BACKGROUND             */}
-        {/* ========================================================================= */}
+        {/* Lobby */}
         {!inSession && !showSummaryModal && (
           <div className="flex-1 flex flex-col justify-between py-6 px-5 sm:px-8 relative overflow-hidden bg-white/20 dark:bg-black/30 backdrop-blur-md rounded-3xl border border-white/40 dark:border-white/10 shadow-xl shadow-black/10">
             
@@ -902,9 +884,7 @@ export const TranslatePage: React.FC = () => {
         )}
 
 
-      {/* ========================================================================= */}
-      {/* SCREEN 2: ACTIVE COMMUNICATION ARENA                                      */}
-      {/* ========================================================================= */}
+      {/* Active session arena */}
       {inSession && !showSummaryModal && (
         <div className="flex-1 flex flex-col gap-3 py-1 overflow-hidden">
           
@@ -1074,7 +1054,7 @@ export const TranslatePage: React.FC = () => {
                     </div>
 
                     {/* Bottom Floating Detected Sign Gauge (Shown strictly for verified, committed predictions) */}
-                    {recognizedSign && (gestureState === 'COMMITTED' || signConfidence >= 0.65) && (
+                    {recognizedSign && (gestureState === 'COMMITTED' || signConfidence >= 0.20) && (
                       <div className="absolute bottom-3 left-3 right-3 bg-black/85 backdrop-blur-md p-3 rounded-xl border border-white/15 text-white flex items-center justify-between z-10 animate-scaleUp">
                         <div className="flex items-center gap-2.5">
                           <div className="w-8 h-8 rounded-lg bg-[#fe9832] text-[#683700] flex items-center justify-center font-black text-sm">
@@ -1230,9 +1210,9 @@ export const TranslatePage: React.FC = () => {
             {/* RIGHT: Workspace Panel (Spans 6 cols) */}
             <div className="lg:col-span-6 flex flex-col gap-3 min-h-0">
               
-              {/* ========================================================= */}
+              
               {/* UNIFIED MODE: SPEECH / TEXT ↔ ISL                         */}
-              {/* ========================================================= */}
+              
               {activeMode === 'SPEECH_TEXT_TO_ISL' && (
                 <>
                   {/* Stretched Speech / Text Conversation History with Live Green Word Sync */}
@@ -1526,9 +1506,9 @@ export const TranslatePage: React.FC = () => {
                 </>
               )}
 
-              {/* ========================================================= */}
+              
               {/* MODE 3: ISL -> TEXT (Signed Chat & WhatsApp-Style Composer)*/}
-              {/* ========================================================= */}
+              
               {activeMode === 'ISL_TO_TEXT' && (
                 <>
                   <div className="flex-1 bg-white dark:bg-[#181c1e] rounded-2xl p-4 border border-gray-200 dark:border-[#2d3133] shadow-sm flex flex-col justify-between min-h-0 gap-2">
@@ -1634,9 +1614,7 @@ export const TranslatePage: React.FC = () => {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* SCREEN 3: SUMMARY MODAL (SAVE & DONE OPTIONS WITH DETAILED MODE BREAKDOWN)*/}
-      {/* ========================================================================= */}
+      {/* Post-communication summary modal */}
       {showSummaryModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#151c28] rounded-[28px] max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 dark:border-[#243044] flex flex-col gap-5 animate-scaleUp text-gray-900 dark:text-white">

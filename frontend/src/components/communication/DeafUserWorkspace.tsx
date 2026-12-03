@@ -131,7 +131,6 @@ export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
   const [copied, setCopied] = useState(false);
   const [avatarSpeed, setAvatarSpeed] = useState(1.0);
 
-  // 3-Second Camera Inactivity Auto-Hide Controls
   const [internalControlsVisible, setInternalControlsVisible] = useState(true);
   const hideTimerRef = useRef<any>(null);
 
@@ -177,7 +176,6 @@ export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
   const speedOptions = [0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0];
   const [activeReadingMessageId, setActiveReadingMessageId] = useState<string | null>(null);
 
-  // Real-time SAMBHAV MODEL 2 Sign Recognition Hook (169 ISL Classes for letters & words)
   const {
     currentGesture: recognizedSign,
     confidence: signConfidence,
@@ -191,7 +189,6 @@ export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
     stopRecognition,
   } = useSambhavModel2();
 
-  // Auto-start ISL gesture recognition strictly on the local camera
   const hasLocalTrack = !!localTrack;
   useEffect(() => {
     if (cameraState && hasLocalTrack) {
@@ -283,9 +280,9 @@ export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
       {/* Main 2-Column Calling Arena (Shifted to Very Top - Fits Screen Perfectly) */}
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
         
-        {/* ========================================================= */}
+        
         {/* LEFT COLUMN: 3D ISL Signing Avatar Screen                 */}
-        {/* ========================================================= */}
+        
         <section className="lg:col-span-6 bg-[#030813] rounded-2xl border border-[#e0e3e5] dark:border-[#2d3133] shadow-sm flex flex-col relative overflow-hidden h-full min-h-0">
           <div className="absolute top-2.5 left-3 z-20 flex items-center gap-2">
             <span className="px-2.5 py-0.5 bg-black/70 backdrop-blur-md border border-white/10 text-white rounded-full text-[10px] font-bold flex items-center gap-1.5 shadow">
@@ -355,9 +352,9 @@ export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
           </div>
         </section>
 
-        {/* ========================================================= */}
+        
         {/* RIGHT COLUMN: Video Camera Arena & Self View              */}
-        {/* ========================================================= */}
+        
         <div className="lg:col-span-6 flex flex-col gap-2.5 h-full min-h-0">
           {/* Top Room Code & Connection Banner */}
           <div className="bg-white dark:bg-[#1a202c] px-4 py-2 rounded-2xl border border-[#e0e3e5] dark:border-[#2d3133] flex items-center justify-between shadow-sm flex-shrink-0">
@@ -725,10 +722,10 @@ export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
 
       </div>
 
-      {/* ========================================================= */}
-      {/* ========================================================= */}
+      
+      
       {/* MIDDLE SECTION: Live Subtitles & Captions Deck            */}
-      {/* ========================================================= */}
+      
       <section className="bg-white dark:bg-[#151c28] text-[#030813] dark:text-white rounded-2xl border border-[#e0e3e5] dark:border-[#243044] p-2.5 sm:p-3 shadow-sm flex flex-col gap-1.5 h-28 sm:h-32 md:h-36 max-h-[145px] flex-shrink-0 relative overflow-hidden">
         
         {/* Top Header Deck: Broadcast Live Pill + Font Size Controls */}
@@ -858,9 +855,9 @@ export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
           </div>
       </section>
 
-      {/* ========================================================= */}
+      
       {/* DEAF USER ISL RECOGNITION MESSAGE COMPOSER                */}
-      {/* ========================================================= */}
+      
       <section className="flex-shrink-0">
         <ISLMessageComposer
           incomingCommittedSign={committedSign}
@@ -878,9 +875,9 @@ export const DeafUserWorkspace: React.FC<DeafUserWorkspaceProps> = ({
         />
       </section>
 
-      {/* ========================================================= */}
+      
       {/* BOTTOM FOOTER BAR: Unique Room Code + Speed + Status     */}
-      {/* ========================================================= */}
+      
       <footer className="bg-white dark:bg-[#1a202c] px-3.5 py-1 rounded-xl border border-[#e0e3e5] dark:border-[#2d3133] flex items-center justify-between shadow-xs flex-shrink-0 text-xs h-8">
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#45474c] dark:text-[#828796]">

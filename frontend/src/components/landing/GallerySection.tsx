@@ -199,9 +199,9 @@ export const GallerySection: React.FC = () => {
 
       </div>
 
-      {/* ========================================================================= */}
+      
       {/* FULLSCREEN LIGHTBOX MODAL                                                */}
-      {/* ========================================================================= */}
+      
       {lightboxIndex !== null && currentLightboxItem && (
         <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-xl flex flex-col justify-between p-4 sm:p-6 animate-fadeIn select-none">
           

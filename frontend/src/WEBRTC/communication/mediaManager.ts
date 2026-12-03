@@ -13,7 +13,6 @@ export class WebRTCMediaManager {
       
       let stream: MediaStream | null = null;
 
-      // 1. Try unified audio & video capture
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           video: true,
@@ -26,7 +25,6 @@ export class WebRTCMediaManager {
       } catch (errUnified) {
         console.warn('[WEBRTC Media] Unified media request failed, attempting separate audio/video track capture:', errUnified);
         
-        // 2. Resilient fallback: capture audio and video individually
         const tracks: MediaStreamTrack[] = [];
 
         try {

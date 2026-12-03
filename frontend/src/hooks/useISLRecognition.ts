@@ -2,7 +2,6 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { defaultSaanketClassifier, ISL_VOCABULARY } from '../utils/islModel';
 import type { ISLClassifier, ISLLandmarks, ISLLandmark } from '../utils/islModel';
 
-// Dynamic loader for MediaPipe Hands script with CDN fallback
 async function loadMediaPipeHands(): Promise<any> {
   if (typeof window === 'undefined') return null;
   if ((window as any).Hands) return (window as any).Hands;
@@ -31,7 +30,6 @@ async function loadMediaPipeHands(): Promise<any> {
   });
 }
 
-// Singleton MediaPipe Hands instance cache to prevent repeated WASM/Data fetching and net::ERR_INSUFFICIENT_RESOURCES
 let sharedHandsPromise: Promise<any> | null = null;
 let sharedHandsInstance: any = null;
 
@@ -97,6 +95,7 @@ export interface ISLTelemetry {
   top2Label: string;
   top2Confidence: number;
   margin: number;
+  top3?: Array<{ class_id: number; label: string; confidence: number }>;
 }
 
 export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClassifier) {
@@ -141,25 +140,16 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
   const animFrameIdRef = useRef<number | null>(null);
   const handsInstanceRef = useRef<any | null>(null);
   const lastSendTimeRef = useRef<number>(0);
+  const lastTelemetrySyncRef = useRef<number>(0);
   const lastValidTimeRef = useRef<number>(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const handsDetectedCountRef = useRef<number>(0);
 
-  // Diagnostic throttle & telemetry refs
-  const processedFramesCountRef = useRef<number>(0);
-  const lastLoopLogTimeRef = useRef<number>(0);
-  const lastMediaPipeLogTimeRef = useRef<number>(0);
+    const processedFramesCountRef = useRef<number>(0);
 
-  // Lifecycle diagnostic
-  useEffect(() => {
-    console.log('[ISL Recognition] MOUNT');
-    return () => {
-      console.log('[ISL Recognition] UNMOUNT');
-    };
-  }, []);
 
-  // Deterministic State Machine & Fencing Refs
-  const machineStateRef = useRef<GestureCaptureState>('IDLE');
+
+    const machineStateRef = useRef<GestureCaptureState>('IDLE');
   const gestureCycleIdRef = useRef<number>(0);
   const currentRequestIdRef = useRef<number>(0);
   const activeFramesAccumulatedRef = useRef<number>(0);
@@ -167,8 +157,7 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
   const recentPredictionsRef = useRef<string[]>([]);
   const isRecognizingRef = useRef<boolean>(false);
 
-  // Centralized Reset Mechanism
-  const resetRecognition = useCallback((reason = 'UNSPECIFIED') => {
+    const resetRecognition = useCallback((reason = 'UNSPECIFIED') => {
     if (classifier && (classifier as any).clearBuffer) {
       (classifier as any).clearBuffer();
     }
@@ -386,19 +375,16 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
             (classifier as any).addFrame(landmarksPayload);
           }
 
-          const currentBufLen = (classifier as any)?.getLatestBuffer?.()?.length ?? 0;
-          setTelemetry((prev) => ({
-            ...prev,
-            cameraActive: true,
-            handsDetected: detectedCount,
-            bufferedFrames: currentBufLen,
-          }));
-
           const now = performance.now();
-          if (now - lastMediaPipeLogTimeRef.current >= 2000) {
-            lastMediaPipeLogTimeRef.current = now;
-            const lmCount = (landmarksPayload.leftHand?.length || 0) + (landmarksPayload.rightHand?.length || 0);
-            console.log(`[ISL Recognition] MediaPipe results received handsDetected=${detectedCount} landmarks=${lmCount} buffer=${currentBufLen}/60 state=${machineStateRef.current}`);
+          const currentBufLen = (classifier as any)?.getLatestBuffer?.()?.length ?? 0;
+          if (now - lastTelemetrySyncRef.current >= 160) {
+            lastTelemetrySyncRef.current = now;
+            setTelemetry((prev) => ({
+              ...prev,
+              cameraActive: true,
+              handsDetected: detectedCount,
+              bufferedFrames: currentBufLen,
+            }));
           }
 
           if (isCapturingManualRef.current) {
@@ -407,13 +393,10 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
             return;
           }
 
-          // Strict Recognition Lifecycle State Machine:
-          // IDLE -> SIGN_DETECTED -> COLLECTING -> VALIDATING -> COMMITTED -> WAIT_FOR_SIGN_END -> IDLE
-          const hasHandsInFrame = !!(landmarksPayload.leftHand?.length || landmarksPayload.rightHand?.length);
+                              const hasHandsInFrame = !!(landmarksPayload.leftHand?.length || landmarksPayload.rightHand?.length);
           const currentState = machineStateRef.current;
 
-          // Helper to trigger neural inference on current gesture buffer
-          const triggerInference = () => {
+                    const triggerInference = () => {
             if (machineStateRef.current === 'VALIDATING') return;
             machineStateRef.current = 'VALIDATING';
             setGestureState('VALIDATING');
@@ -438,9 +421,13 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
 
                   const infLatency = Math.round(performance.now() - infStartTime);
 
-                  // 169 classes: uniform is 0.59%. Valid threshold >= 0.08 (14x chance)
-                  const isConfidenceValid = (inf?.confidence || 0) >= 0.08;
-                  const isMarginValid = (inf?.margin ?? 1.0) >= 0.01;
+                                    const conf = inf?.confidence || 0;
+                  const mrg = inf?.margin ?? 0;
+                  const mrgRatio = inf?.marginRatio ?? (inf?.top2Confidence && inf.top2Confidence > 0 ? conf / inf.top2Confidence : 2.0);
+                  const isConfidenceValid = typeof inf?.isReliable === 'boolean'
+                    ? inf.isReliable
+                    : ((conf >= 0.20 && mrg >= 0.04 && mrgRatio >= 1.30) || conf >= 0.35);
+                  const isMarginValid = mrg >= 0.02 || conf >= 0.35;
                   const isGestureValid = !!inf?.gesture &&
                     inf.gesture !== 'G_UNKNOWN' &&
                     inf.gesture !== 'NO_HANDS' &&
@@ -464,7 +451,8 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
                     top1Confidence: typeof inf?.confidence === 'number' ? inf.confidence : 0,
                     top2Label: inf?.top2Label || '',
                     top2Confidence: typeof inf?.top2Confidence === 'number' ? inf.top2Confidence : 0,
-                    margin: typeof inf?.margin === 'number' ? inf.margin : 0
+                    margin: typeof inf?.margin === 'number' ? inf.margin : 0,
+                    top3: Array.isArray(inf?.top_3) ? inf.top_3 : undefined
                   }));
 
                   console.log(`[ISL Recognition] INFERENCE RESULT top1=${inf?.label || inf?.gesture} conf=${(inf?.confidence || 0).toFixed(4)} margin=${(inf?.margin || 0).toFixed(4)} isRealModel=${inf?.isRealModel} source=${inf?.source} gate=${isGatePassed ? 'PASS' : 'REJECT'}`);
@@ -510,9 +498,7 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
                     }
                   } else {
                     console.log(`[ISL Recognition] cycle=${thisCycleId} req=${thisReqId} rejected: conf=${(inf?.confidence || 0).toFixed(2)} margin=${(inf?.margin || 0).toFixed(2)} label=${inf?.label}`);
-                    // Non-deadlock rejection: do NOT latch into WAIT_FOR_SIGN_END on rejection.
-                    // Allow ongoing continuous motion to evaluate smoothly.
-                    if (hasHandsInFrame && activeFramesAccumulatedRef.current >= 15) {
+                                                            if (hasHandsInFrame && activeFramesAccumulatedRef.current >= 15) {
                       machineStateRef.current = 'COLLECTING';
                       setGestureState('COLLECTING');
                       activeFramesAccumulatedRef.current = Math.min(activeFramesAccumulatedRef.current, 30);
@@ -580,8 +566,7 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
             setFrameCount(activeFramesAccumulatedRef.current);
             setGestureState('COLLECTING');
 
-            // 2-second continuous gesture window (50-60 frames at 30 FPS)
-            if (activeFramesAccumulatedRef.current >= 50) {
+                        if (activeFramesAccumulatedRef.current >= 50) {
               triggerInference();
             }
             return;
@@ -593,8 +578,7 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
           }
 
           if (currentState === 'WAIT_FOR_SIGN_END') {
-            // Latch active: Prevent duplicate tokens for 600ms cooldown, then smoothly allow next sign
-            if (now - lastValidTimeRef.current > 600) {
+                        if (now - lastValidTimeRef.current > 600) {
               gestureCycleIdRef.current += 1;
               activeFramesAccumulatedRef.current = 1;
               machineStateRef.current = 'COLLECTING';
@@ -611,8 +595,7 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
       setIsRecognizing(true);
       setIsPaused(false);
 
-      // 5. Continuous frame processing loop at native 30 FPS
-      let isProcessingFrame = false;
+            let isProcessingFrame = false;
 
       const processLoop = async () => {
         if (!videoElementRef.current) return;
@@ -624,12 +607,8 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
         const isVidReady = (vid.readyState >= 2 || (vid.videoWidth > 0 && vid.videoHeight > 0));
 
         processedFramesCountRef.current++;
-        if (now - lastLoopLogTimeRef.current >= 2000) {
-          lastLoopLogTimeRef.current = now;
-          console.log(`[ISL Recognition] frame loop alive framesProcessed=${processedFramesCountRef.current} readyState=${vid.readyState} dim=${vid.videoWidth}x${vid.videoHeight}`);
-        }
 
-        if (!isPaused && handsInstanceRef.current && isVidReady && !isProcessingFrame && now - lastSendTimeRef.current >= 33) {
+        if (!isPaused && handsInstanceRef.current && isVidReady && !isProcessingFrame && now - lastSendTimeRef.current >= 55) {
           lastSendTimeRef.current = now;
           isProcessingFrame = true;
           try {
@@ -704,8 +683,23 @@ export function useISLRecognition(classifier: ISLClassifier = defaultSaanketClas
 
         if (classifier && (classifier as any).evaluateBuffer) {
           (classifier as any).evaluateBuffer({ requestId: testReqId, gestureCycleId: testCycleId }).then((inf: any) => {
-            const isConfOk = (inf?.confidence || 0) >= 0.08;
-            const isMarginOk = (inf?.margin ?? 1.0) >= 0.01;
+            const conf = inf?.confidence || 0;
+            const mrg = inf?.margin ?? 0;
+            const mrgRatio = inf?.marginRatio ?? (inf?.top2Confidence && inf.top2Confidence > 0 ? conf / inf.top2Confidence : 2.0);
+            const isConfOk = typeof inf?.isReliable === 'boolean'
+              ? inf.isReliable
+              : ((conf >= 0.20 && mrg >= 0.04 && mrgRatio >= 1.30) || conf >= 0.35);
+            const isMarginOk = mrg >= 0.02 || conf >= 0.35;
+            setTelemetry((prev) => ({
+              ...prev,
+              requestStatus: (isConfOk && isMarginOk) ? 'RECEIVED' : 'REJECTED',
+              top1Label: inf?.label || inf?.gesture || '',
+              top1Confidence: conf,
+              top2Label: inf?.top2Label || '',
+              top2Confidence: typeof inf?.top2Confidence === 'number' ? inf.top2Confidence : 0,
+              margin: mrg,
+              top3: Array.isArray(inf?.top_3) ? inf.top_3 : undefined
+            }));
             const isGestureOk = !!inf?.gesture && inf.gesture !== 'NO_ACTIVE_SIGN' && inf.gesture !== 'NO_HANDS' && inf.gesture !== 'UNKNOWN' && inf.label !== 'NO_ACTIVE_SIGN';
 
             if (isGestureOk && isConfOk && isMarginOk) {
