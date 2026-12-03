@@ -82,8 +82,14 @@ export function extract126Landmarks(results: any): { vector: FrameLandmarks126; 
       detected.push({ label, landmarks: handLm });
     }
 
-    // Sort so Left is index 0, Right is index 1
-    detected.sort((a, b) => (a.label === 'Left' ? -1 : (b.label === 'Left' ? 1 : 0)));
+    // Sort by wrist x ascending (leftmost in frame = slot 0, rightmost = slot 1) matching X.npy;
+    // fall back to Left-first when x coordinates are identical.
+    detected.sort((a, b) => {
+      const ax = a.landmarks?.[0]?.x ?? 0;
+      const bx = b.landmarks?.[0]?.x ?? 0;
+      if (Math.abs(ax - bx) > 0.02) return ax - bx;
+      return a.label === 'Left' ? -1 : (b.label === 'Left' ? 1 : 0);
+    });
 
     detected.slice(0, 2).forEach((hand, handIdx) => {
       const baseOffset = handIdx * 21 * 3;

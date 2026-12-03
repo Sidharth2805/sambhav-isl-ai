@@ -122,6 +122,7 @@ export function useSambhavModel2() {
   const lastUiSyncRef = useRef<number>(0);
   const lastHandsCountRef = useRef<number>(-1);
   const lastCountdownRef = useRef<number | null>(null);
+  const handEntryTimeRef = useRef<number | null>(null);
   const lastCommitTimeRef = useRef<number>(0);
 
   // Check health & measure latency periodically
@@ -282,8 +283,15 @@ export function useSambhavModel2() {
           return;
         }
 
-        // Start signing accumulation
+        // Allow 350ms for the user to raise their hand into signing position before recording
+        if (handEntryTimeRef.current === null) {
+          handEntryTimeRef.current = now;
+          return;
+        }
         if (signingStartTimeRef.current === null) {
+          if (now - handEntryTimeRef.current < 350) {
+            return;
+          }
           signingStartTimeRef.current = now;
           frameBufferRef.current = [];
           setGestureState('COLLECTING');
@@ -340,6 +348,7 @@ export function useSambhavModel2() {
           frameBufferRef.current = [];
           triggerInference(captured);
         } else if (noHandCountRef.current > 8 && !isAnalyzingRef.current) {
+          handEntryTimeRef.current = null;
           signingStartTimeRef.current = null;
           lastCommittedLabelRef.current = '';
           frameBufferRef.current = [];

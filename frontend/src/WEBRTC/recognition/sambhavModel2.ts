@@ -70,7 +70,7 @@ export class SambhavModel2InferenceEngine {
         const isReliable = rawLabel !== 'NO_ACTIVE_SIGN' && (
           typeof data.is_reliable === 'boolean'
             ? data.is_reliable
-            : ((confidence >= 0.20 && margin >= 0.04 && marginRatio >= 1.30) || confidence >= 0.35)
+            : ((confidence >= 0.65 && margin >= 0.20 && marginRatio >= 1.80) || confidence >= 0.80)
         );
         this.endpoint = ep;
 

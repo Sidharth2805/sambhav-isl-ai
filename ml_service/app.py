@@ -291,8 +291,8 @@ def run_bilstm_inference(sequence_input: np.ndarray) -> dict:
 
     is_reliable = bool(
         raw_label != 'NO_ACTIVE_SIGN' and (
-            (top1_confidence >= 0.20 and margin >= 0.04 and margin_ratio >= 1.30)
-            or top1_confidence >= 0.35
+            (top1_confidence >= 0.65 and margin >= 0.20 and margin_ratio >= 1.80)
+            or top1_confidence >= 0.80
         )
     )
 
