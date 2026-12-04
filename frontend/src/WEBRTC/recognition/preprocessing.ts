@@ -67,9 +67,9 @@ export async function getSharedHandsInstance(): Promise<any> {
 
     instance.setOptions({
       maxNumHands: 2,
-      modelComplexity: 0,
-      minDetectionConfidence: 0.4,
-      minTrackingConfidence: 0.4,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.55,
+      minTrackingConfidence: 0.55,
     });
 
     await instance.initialize();
