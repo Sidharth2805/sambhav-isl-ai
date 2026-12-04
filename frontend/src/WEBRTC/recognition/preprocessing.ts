@@ -4,7 +4,9 @@ import type { FrameLandmarks126 } from '../types/recognition';
 export const SAMBHAV_SEQUENCE_LENGTH = 60;
 export const SAMBHAV_NUM_FEATURES = 126;
 
-// Dynamic MediaPipe Hands loader with CDN fallback
+let mediaPipeBaseUrl = '/mediapipe/hands';
+
+// Dynamic MediaPipe Hands loader with local-first offline support and CDN fallback
 export async function loadMediaPipeHands(): Promise<any> {
   if (typeof window === 'undefined') return null;
   if ((window as any).Hands) return (window as any).Hands;
@@ -15,19 +17,36 @@ export async function loadMediaPipeHands(): Promise<any> {
       return resolve((window as any).Hands);
     }
 
-    const script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js';
-    script.crossOrigin = 'anonymous';
-    script.onload = () => resolve((window as any).Hands);
-    script.onerror = () => {
-      const fallbackScript = document.createElement('script');
-      fallbackScript.src = 'https://unpkg.com/@mediapipe/hands@0.4.1675469240/hands.js';
-      fallbackScript.crossOrigin = 'anonymous';
-      fallbackScript.onload = () => resolve((window as any).Hands);
-      fallbackScript.onerror = () => reject(new Error('Failed to load MediaPipe Hands'));
-      document.head.appendChild(fallbackScript);
+    const loadCdnFallback = () => {
+      mediaPipeBaseUrl = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240';
+      const cdnScript = document.createElement('script');
+      cdnScript.src = `${mediaPipeBaseUrl}/hands.js`;
+      cdnScript.crossOrigin = 'anonymous';
+      cdnScript.onload = () => resolve((window as any).Hands);
+      cdnScript.onerror = () => {
+        mediaPipeBaseUrl = 'https://unpkg.com/@mediapipe/hands@0.4.1675469240';
+        const unpkgScript = document.createElement('script');
+        unpkgScript.src = `${mediaPipeBaseUrl}/hands.js`;
+        unpkgScript.crossOrigin = 'anonymous';
+        unpkgScript.onload = () => resolve((window as any).Hands);
+        unpkgScript.onerror = () => reject(new Error('Failed to load MediaPipe Hands'));
+        document.head.appendChild(unpkgScript);
+      };
+      document.head.appendChild(cdnScript);
     };
-    document.head.appendChild(script);
+
+    const localScript = document.createElement('script');
+    localScript.src = '/mediapipe/hands/hands.js';
+    localScript.onload = () => {
+      if ((window as any).Hands) {
+        mediaPipeBaseUrl = '/mediapipe/hands';
+        resolve((window as any).Hands);
+      } else {
+        loadCdnFallback();
+      }
+    };
+    localScript.onerror = loadCdnFallback;
+    document.head.appendChild(localScript);
   });
 }
 
@@ -43,7 +62,7 @@ export async function getSharedHandsInstance(): Promise<any> {
     if (!HandsClass) return null;
 
     const instance = new HandsClass({
-      locateFile: (file: string) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`,
+      locateFile: (file: string) => `${mediaPipeBaseUrl}/${file}`,
     });
 
     instance.setOptions({
