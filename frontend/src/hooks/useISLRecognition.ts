@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { defaultSaanketClassifier, ISL_VOCABULARY } from '../utils/islModel';
 import type { ISLClassifier, ISLLandmarks, ISLLandmark } from '../utils/islModel';
 
+let mediaPipeBaseUrl = '/mediapipe/hands';
+
 async function loadMediaPipeHands(): Promise<any> {
   if (typeof window === 'undefined') return null;
   if ((window as any).Hands) return (window as any).Hands;
@@ -12,21 +14,36 @@ async function loadMediaPipeHands(): Promise<any> {
       return resolve((window as any).Hands);
     }
 
-    const script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js';
-    script.crossOrigin = 'anonymous';
-    script.onload = () => {
-      resolve((window as any).Hands);
+    const loadCdnFallback = () => {
+      mediaPipeBaseUrl = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240';
+      const script = document.createElement('script');
+      script.src = `${mediaPipeBaseUrl}/hands.js`;
+      script.crossOrigin = 'anonymous';
+      script.onload = () => resolve((window as any).Hands);
+      script.onerror = () => {
+        mediaPipeBaseUrl = 'https://unpkg.com/@mediapipe/hands@0.4.1675469240';
+        const fallbackScript = document.createElement('script');
+        fallbackScript.src = `${mediaPipeBaseUrl}/hands.js`;
+        fallbackScript.crossOrigin = 'anonymous';
+        fallbackScript.onload = () => resolve((window as any).Hands);
+        fallbackScript.onerror = () => reject(new Error('Failed to load MediaPipe Hands'));
+        document.head.appendChild(fallbackScript);
+      };
+      document.head.appendChild(script);
     };
-    script.onerror = () => {
-      const fallbackScript = document.createElement('script');
-      fallbackScript.src = 'https://unpkg.com/@mediapipe/hands@0.4.1675469240/hands.js';
-      fallbackScript.crossOrigin = 'anonymous';
-      fallbackScript.onload = () => resolve((window as any).Hands);
-      fallbackScript.onerror = () => reject(new Error('Failed to load MediaPipe Hands from CDNs'));
-      document.head.appendChild(fallbackScript);
+
+    const localScript = document.createElement('script');
+    localScript.src = '/mediapipe/hands/hands.js';
+    localScript.onload = () => {
+      if ((window as any).Hands) {
+        mediaPipeBaseUrl = '/mediapipe/hands';
+        resolve((window as any).Hands);
+      } else {
+        loadCdnFallback();
+      }
     };
-    document.head.appendChild(script);
+    localScript.onerror = loadCdnFallback;
+    document.head.appendChild(localScript);
   });
 }
 
@@ -42,7 +59,7 @@ async function getSharedMediaPipeHands(): Promise<any> {
     if (!HandsClass) return null;
 
     const instance = new HandsClass({
-      locateFile: (file: string) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+      locateFile: (file: string) => `${mediaPipeBaseUrl}/${file}`
     });
 
     instance.setOptions({

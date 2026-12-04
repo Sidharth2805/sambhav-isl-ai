@@ -7,11 +7,18 @@ interface CameraCaptureProps {
 
 export const CameraCapture: React.FC<CameraCaptureProps> = ({ onCapture, onCancel }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [stream, setStream] = useState<MediaStream | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>('environment');
   const [hasMultipleCameras, setHasMultipleCameras] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
+
+  const stopStream = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+  }, []);
 
   // Check camera devices
   useEffect(() => {
@@ -24,9 +31,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({ onCapture, onCance
   // Start Camera Stream
   const startCamera = useCallback(async () => {
     try {
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-      }
+      stopStream();
       setErrorMsg(null);
       const mediaStream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -36,7 +41,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({ onCapture, onCance
         },
         audio: false,
       });
-      setStream(mediaStream);
+      streamRef.current = mediaStream;
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream;
       }
@@ -44,16 +49,14 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({ onCapture, onCance
       console.error('Camera access error:', err);
       setErrorMsg('Unable to access camera. Please ensure camera permissions are granted.');
     }
-  }, [cameraFacing]);
+  }, [cameraFacing, stopStream]);
 
   useEffect(() => {
     startCamera();
     return () => {
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-      }
+      stopStream();
     };
-  }, [cameraFacing]);
+  }, [startCamera, stopStream]);
 
   // Capture Snapshot
   const handleSnap = () => {
@@ -68,9 +71,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({ onCapture, onCance
     if (ctx) {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-      }
+      stopStream();
       onCapture(dataUrl);
     }
     setIsCapturing(false);
@@ -103,7 +104,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({ onCapture, onCance
           <button
             type="button"
             onClick={() => {
-              if (stream) stream.getTracks().forEach((t) => t.stop());
+              stopStream();
               onCancel();
             }}
             className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition flex items-center justify-center cursor-pointer"
@@ -164,7 +165,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({ onCapture, onCance
         <button
           type="button"
           onClick={() => {
-            if (stream) stream.getTracks().forEach((t) => t.stop());
+            stopStream();
             onCancel();
           }}
           className="px-4 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 transition cursor-pointer"

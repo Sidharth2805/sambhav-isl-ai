@@ -136,7 +136,7 @@ export const CommunicatePage: React.FC = () => {
   const [cameraActive, setCameraActive] = useState(false);
   const [micActive, setMicActive] = useState(true);
   const [speakerActive, setSpeakerActive] = useState(true);
-  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   // Calls History Data
@@ -155,9 +155,9 @@ export const CommunicatePage: React.FC = () => {
 
     const startPreview = async () => {
       if (!cameraActive) {
-        if (localStream) {
-          localStream.getTracks().forEach((track) => track.stop());
-          setLocalStream(null);
+        if (localStreamRef.current) {
+          localStreamRef.current.getTracks().forEach((track) => track.stop());
+          localStreamRef.current = null;
         }
         if (videoRef.current) {
           videoRef.current.srcObject = null;
@@ -176,14 +176,14 @@ export const CommunicatePage: React.FC = () => {
           return;
         }
 
-        setLocalStream(stream);
+        localStreamRef.current = stream;
 
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
         }
       } catch (err) {
         console.warn('[Communicate Lobby] Camera/mic preview unavailable:', err);
-        setLocalStream(null);
+        localStreamRef.current = null;
         if (videoRef.current) {
           videoRef.current.srcObject = null;
         }
@@ -228,14 +228,14 @@ export const CommunicatePage: React.FC = () => {
   }, [fetchCallsHistory]);
 
   const stopLocalPreview = useCallback(() => {
-    if (localStream) {
-      localStream.getTracks().forEach((track) => track.stop());
-      setLocalStream(null);
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((track) => track.stop());
+      localStreamRef.current = null;
     }
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
-  }, [localStream]);
+  }, []);
 
   const handleCopyText = (text: string, id: string) => {
     navigator.clipboard.writeText(text);

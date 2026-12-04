@@ -38,17 +38,17 @@ function drawSkeletonOnCanvas(results: any, cachedCanvasRef?: { current: HTMLCan
     ctx.lineWidth = 3;
     ctx.strokeStyle = strokeColor;
 
-    // Connections
+    // Batch all connections into a single draw call per hand
+    ctx.beginPath();
     for (const [fromIdx, toIdx] of HAND_CONNECTIONS) {
       const from = landmarks[fromIdx];
       const to = landmarks[toIdx];
       if (from && to) {
-        ctx.beginPath();
         ctx.moveTo(from.x * canvas.width, from.y * canvas.height);
         ctx.lineTo(to.x * canvas.width, to.y * canvas.height);
-        ctx.stroke();
       }
     }
+    ctx.stroke();
 
     // Joints
     for (const lm of landmarks) {
@@ -124,6 +124,8 @@ export function useSambhavModel2() {
   const lastCountdownRef = useRef<number | null>(null);
   const handEntryTimeRef = useRef<number | null>(null);
   const lastCommitTimeRef = useRef<number>(0);
+  const handsInstanceRef = useRef<any>(null);
+  const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   // Check health & measure latency periodically
   useEffect(() => {
@@ -191,7 +193,7 @@ export function useSambhavModel2() {
     setSigningCountdown(0);
     setSigningProgress(100);
 
-    setTelemetry((prev) => ({ ...prev, requestStatus: 'SENT' }));
+    setTelemetry((prev) => ({ ...prev, bufferedFrames: capturedFrames.length, requestStatus: 'SENT' }));
     const startReq = performance.now();
     const sequenceToPredict = capturedFrames.length >= 24 && capturedFrames.length <= 60 ? capturedFrames : resampleSequenceTo60(capturedFrames);
 
@@ -430,14 +432,29 @@ export function useSambhavModel2() {
       isProcessingRef.current = false;
     }
 
-    if (!isProcessingRef.current && now - lastMediaPipeSendRef.current >= 40) {
+    if (!isProcessingRef.current && now - lastMediaPipeSendRef.current >= 28) {
       lastMediaPipeSendRef.current = now;
       isProcessingRef.current = true;
       processingStartTimeRef.current = now;
       try {
-        const hands = await getSharedHandsInstance();
+        const hands = handsInstanceRef.current || (await getSharedHandsInstance());
         if (hands) {
-          await hands.send({ image: video });
+          handsInstanceRef.current = hands;
+          // Downscale to reusable 320x240 canvas to cut main-thread MediaPipe WASM copy by ~12x
+          if (!offscreenCanvasRef.current) {
+            const c = document.createElement('canvas');
+            c.width = 320;
+            c.height = 240;
+            offscreenCanvasRef.current = c;
+          }
+          const off = offscreenCanvasRef.current;
+          const offCtx = off.getContext('2d');
+          if (offCtx) {
+            offCtx.drawImage(video, 0, 0, off.width, off.height);
+            await hands.send({ image: off });
+          } else {
+            await hands.send({ image: video });
+          }
         }
       } catch {
         // Safe catch for frame send error
@@ -466,6 +483,7 @@ export function useSambhavModel2() {
       try {
         const hands = await getSharedHandsInstance();
         if (hands) {
+          handsInstanceRef.current = hands;
           hands.onResults(handleMediaPipeResults);
         }
         if (animFrameIdRef.current) {
