@@ -252,6 +252,11 @@ def run_bilstm_inference(sequence_input: np.ndarray) -> dict:
             padded = np.zeros((SEQUENCE_LENGTH, NUM_FEATURES), dtype=np.float32)
             padded[:curr_len] = seq_arr
             candidates.append(padded)
+            # Center-padded candidate matching X.npy clips with leading/trailing rest frames (e.g. indian, namaste)
+            centered = np.zeros((SEQUENCE_LENGTH, NUM_FEATURES), dtype=np.float32)
+            offset = (SEQUENCE_LENGTH - curr_len) // 2
+            centered[offset:offset + curr_len] = seq_arr
+            candidates.append(centered)
 
     # Reject completely frozen resting hands in the lower frame (wrist y > 0.75 with near-zero motion)
     if len(active_frames) >= 2:

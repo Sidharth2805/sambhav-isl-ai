@@ -349,7 +349,7 @@ export function useSambhavModel2() {
           setSigningCountdown(remainingSecs);
         }
 
-        if (now - lastUiSyncRef.current >= 160) {
+        if (now - lastUiSyncRef.current >= 80) {
           lastUiSyncRef.current = now;
           setSigningProgress(progress);
           setTelemetry((prev) => ({
@@ -401,7 +401,7 @@ export function useSambhavModel2() {
           setGestureState('IDLE');
         }
 
-        if (now - lastUiSyncRef.current >= 160) {
+        if (now - lastUiSyncRef.current >= 80) {
           lastUiSyncRef.current = now;
           setTelemetry((prev) => ({
             ...prev,
