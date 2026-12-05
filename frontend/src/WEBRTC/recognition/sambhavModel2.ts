@@ -119,7 +119,7 @@ export class SambhavModel2InferenceEngine {
       const isLocalEp = url.includes('127.0.0.1') || url.includes('localhost');
       const start = performance.now();
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), isLocalEp ? 1200 : 6000);
+      const timeoutId = setTimeout(() => controller.abort(), isLocalEp ? 1200 : 35000);
 
       try {
         const res = await fetch(`${url}/health`, { method: 'GET', signal: controller.signal });
